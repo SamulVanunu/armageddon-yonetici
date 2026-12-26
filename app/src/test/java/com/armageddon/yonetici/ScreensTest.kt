@@ -237,6 +237,20 @@ class ScreensTest {
         assertTrue(com.armageddon.yonetici.data.Release.newer("1.10.0", "1.9.9")); assertFalse(com.armageddon.yonetici.data.Release.newer("1.3.0", "1.3.0")); assertNull(com.armageddon.yonetici.data.Release.github(o.put("draft", true)))
     }
 
+    // --- Silme ---
+    @Test fun deletingAsksWhenWanted() {
+        start(); val f = File(root, "Download/sil.txt").apply { parentFile!!.mkdirs(); writeText("x") }; val g = File(root, "Download/kalici.txt").apply { writeText("x") }
+        fun it(x: File) = FileItem(x.path, x.name, false, 1, 0)
+        rule.runOnIdle { vm.prefs.update { it.copy(askDelete = true) }; vm.delete(listOf(it(f))) }; rule.waitForIdle(); assertTrue(f.exists()); shot("75_silerken_sor"); rule.onNodeWithText("Sil").performClick(); until { !f.exists() && vm.ops.state.value == null }
+        assertEquals(listOf("sil.txt"), com.armageddon.yonetici.data.Trash.list(vm.roots).map { it.content.name })
+        rule.runOnIdle { vm.delete(listOf(it(g))) }; rule.waitForIdle(); rule.onNodeWithText("Kalıcı sil").performClick(); rule.waitForIdle(); shot("75_silerken_kalici"); rule.onAllNodesWithText("Kalıcı sil")[0].assertExists(); rule.onNode(androidx.compose.ui.test.hasText("Kalıcı sil") and !androidx.compose.ui.test.hasAnySibling(androidx.compose.ui.test.isToggleable()) and androidx.compose.ui.test.hasClickAction() and androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)).performClick()
+        until { !g.exists() && vm.ops.state.value == null }; assertEquals(1, com.armageddon.yonetici.data.Trash.list(vm.roots).size)
+    }
+    @Test fun trashReminder() {
+        assertFalse(trashWorth(999_999_999, 0)); assertTrue(trashWorth(1_000_000_000, 0)); assertFalse(trashWorth(1_500_000_000, 1_000_000_000)); assertTrue(trashWorth(2_000_000_000, 1_000_000_000))
+        show { Box(Modifier.fillMaxSize()) { TrashRow(2_400_000_000, Modifier, {}, {}, {}) } }; shot("76_cop_karti")
+    }
+
     // --- Uygulama yedeği ---
     @Test fun backupAsksPlaceThenSavesAll() {
         apps(); File(root, "apks/parca.apk").writeBytes(ByteArray(5000) { it.toByte() }); val sp = File(root, "apks/parca.apk")

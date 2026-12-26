@@ -75,6 +75,8 @@ jobs:
         run: |
           V="${{ steps.ver.outputs.v }}"
           cp app/build/outputs/apk/release/app-release.apk "Armageddon-Yonetici-${V}.apk"
+          # Adı hiç değişmeyen kopya: releases/latest/download/Armageddon-Yonetici.apk hep son sürümü indirir.
+          cp app/build/outputs/apk/release/app-release.apk Armageddon-Yonetici.apk
           cp app/build/outputs/bundle/release/app-release.aab "Armageddon-Yonetici-${V}.aab"
 
       - name: Sürüm notunu üret
@@ -94,4 +96,4 @@ jobs:
             --target "${GITHUB_SHA}" \
             --title "Armageddon Yönetici ${V}" \
             --notes-file RELEASE_NOTES.md \
-            "Armageddon-Yonetici-${V}.apk" "Armageddon-Yonetici-${V}.aab"
+            "Armageddon-Yonetici-${V}.apk" Armageddon-Yonetici.apk "Armageddon-Yonetici-${V}.aab"

@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -170,7 +172,7 @@ fun DuplicatesScreen(vm: Vm) {
                     MainBtn(stringResource(R.string.delete_n, pick.size, size(pick.values.sumOf { it.size })), {
                         val del = pick.values.toList()
                         vm.delete(del)
-                        if (vm.prefs.value.trashDays != 0) { groups = g.map { x -> x.filter { it.path !in pick } }.filter { it.size > 1 }; pick.clear() } else vm.back()
+                        if (vm.prefs.value.trashDays != 0 && !vm.prefs.value.askDelete) { groups = g.map { x -> x.filter { it.path !in pick } }.filter { it.size > 1 }; pick.clear() } else vm.back()
                     }, Modifier.fillMaxWidth(), pick.isNotEmpty())
                 }
             }
@@ -205,5 +207,28 @@ fun TrashScreen(vm: Vm) {
                 MainBtn(stringResource(R.string.delete_forever), { vm.dialog = Dialog.Confirm(R.string.delete_forever, text, R.string.delete, true) { pick.clear(); vm.purge(sel) } }, Modifier.weight(1f), sel.isNotEmpty(), true)
             }
         }
+    }
+}
+
+private const val GB = 1_000_000_000L
+/** Çöp kutusu 1 GB'ı geçince hatırlatılır. Kapatılırsa 1 GB daha büyüyene kadar yeniden çıkmaz. */
+fun trashWorth(size: Long, seen: Long) = size >= GB && (seen == 0L || size >= seen + GB)
+
+@Composable
+fun TrashCard(vm: Vm, modifier: Modifier = Modifier) {
+    val version by vm.ops.version.collectAsState(); val s by vm.prefs.state.collectAsState()
+    val l by produceState(emptyList<TrashEntry>(), version, vm.volumes) { value = withContext(Dispatchers.IO) { runCatching { Trash.list(vm.roots) }.getOrDefault(emptyList()) } }
+    val total = l.sumOf { it.size }
+    if (!trashWorth(total, s.trashSeen)) return
+    val text = pluralStringResource(R.plurals.delete_forever_text, l.size, l.size)
+    TrashRow(total, modifier, { vm.open(Screen.TrashBin) }, { vm.dialog = Dialog.Confirm(R.string.trash_clear, text, R.string.trash_clear_go, true) { vm.prefs.update { it.copy(trashSeen = 0) }; vm.purge(l) } }) { vm.prefs.update { it.copy(trashSeen = total) } }
+}
+@Composable
+fun TrashRow(total: Long, modifier: Modifier, onOpen: () -> Unit, onClear: () -> Unit, onHide: () -> Unit) = Card(modifier.fillMaxWidth(), onOpen) {
+    val tv = LocalTv.current
+    Row(Modifier.padding(start = 18.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Delete, null, Modifier.size(24.dp), tint = ak.blueText)
+        Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) { Text(stringResource(R.string.trash), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.trash_big_sub, size(total).replace(' ', '\u00A0')), color = ak.dim, fontSize = 14.sp, lineHeight = 19.sp) }
+        if (!tv) { TextBtn(stringResource(R.string.trash_clear_go), onClear); Ic(Icons.Rounded.Close, stringResource(R.string.later), onHide, ak.dim) }
     }
 }

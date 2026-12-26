@@ -131,7 +131,9 @@ fun HomeScreen(vm: Vm) {
     Pull(vm.measuring, { vm.refreshStorage() }) { HomeContent(
         vm.volumes, recent, { vm.openFolder(it.root) }, { it.go(vm) }, { vm.open(Screen.Search) }, { vm.open(it) },
         { vm.open(Screen.Files(Category.RECENT)) }, { menu.open(it, recent) }, { menu.more(it) }, vm.measuring, { vm.refreshStorage() },
-    ) { UpdateCard(vm, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) } }
+    ) {
+        Column { val m = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp); UpdateCard(vm, m); TrashCard(vm, m) }
+    } }
 }
 
 @Composable

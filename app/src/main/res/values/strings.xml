@@ -395,6 +395,15 @@
     <string name="no_apps">No apps</string>
     <string name="search_apps">Search apps</string>
     <string name="near">Nearby sharing</string>
+    <string name="ask_delete">Ask before deleting</string>
+    <string name="ask_delete_sub">Choose each time between the trash and deleting permanently</string>
+    <string name="skips_trash">Skips the trash</string>
+    <string name="delete_to_trash">Goes to the trash. You can restore it from there.</string>
+    <string name="delete_no_undo">Skips the trash and can\'t be undone.</string>
+    <string name="trash_big_sub">Using %1$s</string>
+    <string name="trash_clear">Empty the trash</string>
+    <string name="trash_clear_go">Empty</string>
+    <string name="thanks">Thanks for their ideas</string>
     <string name="near_short">Nearby</string>
     <string name="near_send">Send to nearby</string>
     <string name="near_ask_channel">Incoming file requests</string>
@@ -479,6 +488,10 @@
     <string name="update_none">You have the latest version</string>
     <string name="update_not_ours">The downloaded file isn\'t signed by this app, so it wasn\'t installed</string>
     <string name="later">Later</string>
+    <plurals name="delete_ask">
+        <item quantity="one">Delete %d item?</item>
+        <item quantity="other">Delete %d items?</item>
+    </plurals>
     <plurals name="near_got">
         <item quantity="one">%d file received</item>
         <item quantity="other">%d files received</item>

@@ -16,6 +16,9 @@ data class Settings(
     val sort: Sort = Sort(),
     val showHidden: Boolean = false,
     val trashDays: Int = 30,
+    val askDelete: Boolean = false,
+    /** Çöp kutusu hatırlatması kapatıldığındaki boyut; 1 GB daha büyüyünce yeniden çıkar. */
+    val trashSeen: Long = 0,
     val appLock: Boolean = false,
     val favorites: List<String> = emptyList(),
     val tv: TvMode = TvMode.AUTO,
@@ -46,7 +49,7 @@ class Prefs(c: Context) {
         grid = sp.getBoolean("grid", false),
         sort = Sort(enumOf("sortBy", SortBy.NAME), sp.getBoolean("sortDesc", false)),
         showHidden = sp.getBoolean("hidden", false),
-        trashDays = sp.getInt("trashDays", 30),
+        trashDays = sp.getInt("trashDays", 30), askDelete = sp.getBoolean("askDelete", false), trashSeen = sp.getLong("trashSeen", 0),
         appLock = sp.getBoolean("appLock", false),
         favorites = strings("fav"),
         tv = enumOf("tv", TvMode.AUTO),
@@ -60,7 +63,7 @@ class Prefs(c: Context) {
         _state.value = s
         sp.edit().putString("theme", s.theme.name).putString("tv", s.tv.name).putBoolean("grid", s.grid)
             .putString("sortBy", s.sort.by.name).putBoolean("sortDesc", s.sort.descending)
-            .putBoolean("hidden", s.showHidden).putInt("trashDays", s.trashDays)
+            .putBoolean("hidden", s.showHidden).putInt("trashDays", s.trashDays).putBoolean("askDelete", s.askDelete).putLong("trashSeen", s.trashSeen)
             .putBoolean("appLock", s.appLock).putString("fav", JSONArray(s.favorites).toString())
             .putString("backupDir", s.backupDir).putBoolean("backupLast", s.backupLast).putString("nearName", s.nearName).putString("nearDir", s.nearDir)
             .putBoolean("nearAlways", s.nearAlways).putString("trusted", JSONArray(s.trusted).toString()).putBoolean("updates", s.updates).apply()

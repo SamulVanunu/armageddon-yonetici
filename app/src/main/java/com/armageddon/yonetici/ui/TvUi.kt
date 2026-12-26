@@ -199,7 +199,7 @@ fun TvHome(vm: Vm) {
     LaunchedEffect(Unit) { vm.watchVolumes() }
     val watched by produceState(emptyList<Watched>(), version, vm.screen) { value = withContext(Dispatchers.IO) { vm.app.watch.recent(12) } }
     val recent by produceState(emptyList<FileItem>(), version) { value = withContext(Dispatchers.IO) { vm.app.media.query(Category.VIDEOS, 12) } }
-    TvHomeContent(vm.volumes, watched, recent, { vm.openFolder(it.root) }, { vm.open(Screen.Player(listOf(it), 0)) }, { it.go(vm) }, { vm.open(it) }) { UpdateCard(vm, Modifier.padding(start = 18.dp, end = 36.dp, bottom = 16.dp)) }
+    TvHomeContent(vm.volumes, watched, recent, { vm.openFolder(it.root) }, { vm.open(Screen.Player(listOf(it), 0)) }, { it.go(vm) }, { vm.open(it) }) { val m = Modifier.padding(start = 18.dp, end = 36.dp, bottom = 16.dp); UpdateCard(vm, m); TrashCard(vm, m) }
 }
 
 @Composable

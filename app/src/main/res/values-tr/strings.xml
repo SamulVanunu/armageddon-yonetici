@@ -395,6 +395,15 @@
     <string name="no_apps">Uygulama yok</string>
     <string name="search_apps">Uygulama ara</string>
     <string name="near">Yakındakine gönder</string>
+    <string name="ask_delete">Silerken sor</string>
+    <string name="ask_delete_sub">Çöp kutusuna mı gitsin, kalıcı mı silinsin, her seferinde sen seç</string>
+    <string name="skips_trash">Çöp kutusuna gitmez</string>
+    <string name="delete_to_trash">Çöp kutusuna gider, oradan geri alabilirsin.</string>
+    <string name="delete_no_undo">Çöp kutusuna gitmez, geri alınamaz.</string>
+    <string name="trash_big_sub">%1$s yer kaplıyor</string>
+    <string name="trash_clear">Çöp kutusunu boşalt</string>
+    <string name="trash_clear_go">Boşalt</string>
+    <string name="thanks">Fikirleriyle katkıda bulunanlar</string>
     <string name="near_short">Yakındakiler</string>
     <string name="near_send">Yakındakine gönder</string>
     <string name="near_ask_channel">Gelen dosya istekleri</string>
@@ -479,6 +488,10 @@
     <string name="update_none">En yeni sürümü kullanıyorsun</string>
     <string name="update_not_ours">İndirilen dosya bu uygulamanın imzasını taşımıyor, kurulmadı</string>
     <string name="later">Sonra</string>
+    <plurals name="delete_ask">
+        <item quantity="one">%d öğe silinsin mi?</item>
+        <item quantity="other">%d öğe silinsin mi?</item>
+    </plurals>
     <plurals name="near_got">
         <item quantity="one">%d dosya geldi</item>
         <item quantity="other">%d dosya geldi</item>

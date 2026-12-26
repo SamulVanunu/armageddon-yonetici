@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.AutoDelete
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Notifications
@@ -113,6 +114,7 @@ fun SettingsScreen(vm: Vm) {
                 SettingRow(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort), sortName(s.sort), onClick = { pick = "sort" })
                 SettingRow(Icons.Outlined.Visibility, stringResource(R.string.hidden_files), onClick = { vm.prefs.update { it.copy(showHidden = !it.showHidden) } }) { Toggle(s.showHidden) }
                 SettingRow(Icons.Outlined.Delete, stringResource(R.string.trash), days.firstOrNull { it.first == s.trashDays }?.second, onClick = { pick = "trash" })
+                if (s.trashDays > 0) SettingRow(Icons.Outlined.DeleteForever, stringResource(R.string.ask_delete), sub = stringResource(R.string.ask_delete_sub), onClick = { vm.prefs.update { it.copy(askDelete = !it.askDelete) } }) { Toggle(s.askDelete) }
             }
             Group(stringResource(R.string.near)) {
                 SettingRow(Icons.Outlined.Sensors, stringResource(R.string.near_always), sub = stringResource(R.string.near_always_sub), onClick = { vm.prefs.update { it.copy(nearAlways = !it.nearAlways) }; if (vm.prefs.value.nearAlways) com.armageddon.yonetici.ops.NearbyService.start(vm.app) }) { Toggle(s.nearAlways) }
@@ -153,6 +155,9 @@ fun SettingsScreen(vm: Vm) {
     }
 }
 
+/** Fikirleriyle katkıda bulunanlar. Ad, kişi istediği hâliyle ve izniyle yazılır. */
+val THANKS = listOf<String>()
+
 @Composable
 fun AboutScreen(vm: Vm) = Box(Modifier.fillMaxSize()) {
     Mountains(Modifier.fillMaxWidth().height(400.dp), AboutFar, AboutNear, .5f, .5f)
@@ -166,6 +171,10 @@ fun AboutScreen(vm: Vm) = Box(Modifier.fillMaxSize()) {
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             SettingRow(Icons.Outlined.Policy, stringResource(R.string.privacy_policy), onClick = { vm.open(Screen.Privacy) })
             SettingRow(Icons.Outlined.Badge, stringResource(R.string.licenses), onClick = { vm.open(Screen.Licenses) })
+        }
+        if (THANKS.isNotEmpty()) Card(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
+            Text(stringResource(R.string.thanks), Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Text(THANKS.joinToString(", "), Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp), color = ak.dim, fontSize = 15.sp, lineHeight = 21.sp)
         }
         Text(stringResource(R.string.copyright), Modifier.padding(20.dp), color = ak.dim, fontSize = 13.sp)
     }

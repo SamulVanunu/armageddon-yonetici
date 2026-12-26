@@ -79,6 +79,7 @@ sealed interface Dialog {
     data class Details(val items: List<FileItem>) : Dialog
     data class Conflicts(val files: List<File>, val dest: File, val move: Boolean, val names: List<String>) : Dialog
     data class Confirm(@param:StringRes val title: Int, val text: String, @param:StringRes val ok: Int, val danger: Boolean = false, val action: () -> Unit) : Dialog
+    data class Delete(val files: List<File>) : Dialog
     data object SortMenu : Dialog
     /** Hazır yerlerden biri ya da "Klasör seç". */
     data class Place(@param:StringRes val title: Int, val options: List<Pair<String, String>>, val current: String, val pick: (String) -> Unit) : Dialog
@@ -290,18 +291,21 @@ class Vm(application: Application) : AndroidViewModel(application) {
     }
 
     fun delete(items: List<FileItem>) {
+        if (prefs.value.trashDays == 0) return deleteForever(items)
         val list = files(items)
         clearSelection()
-        if (prefs.value.trashDays == 0) {
-            dialog = Dialog.Confirm(R.string.delete_forever, app.loc.resources.getQuantityString(R.plurals.delete_forever_text, list.size, list.size), R.string.delete, true) {
-                ops.run(R.string.op_deleting, { _: Unit -> Msg(str(R.string.deleted_forever)) }) { p -> list.forEach { p.file(it.name); FileOps.deleteTree(it, p) } }
-            }
-            return
-        }
-        ops.run(R.string.op_deleting, { e: List<TrashEntry> ->
-            Msg(app.loc.resources.getQuantityString(R.plurals.trashed, e.size, e.size)) { restore(e, quiet = true) }
-        }) { p -> Trash.put(list, roots, p) }
+        if (prefs.value.askDelete) dialog = Dialog.Delete(list) else toTrash(list)
     }
+    /** Çöp kutusuna uğramadan siler; her zaman onay ister. */
+    fun deleteForever(items: List<FileItem>) {
+        val list = files(items)
+        clearSelection()
+        dialog = Dialog.Confirm(R.string.delete_forever, app.loc.resources.getQuantityString(R.plurals.delete_forever_text, list.size, list.size), R.string.delete, true) { erase(list) }
+    }
+    fun erase(list: List<File>) = ops.run(R.string.op_deleting, { _: Unit -> Msg(str(R.string.deleted_forever)) }) { p -> list.forEach { p.file(it.name); FileOps.deleteTree(it, p) } }
+    fun toTrash(list: List<File>) = ops.run(R.string.op_deleting, { e: List<TrashEntry> ->
+        Msg(app.loc.resources.getQuantityString(R.plurals.trashed, e.size, e.size)) { restore(e, quiet = true) }
+    }) { p -> Trash.put(list, roots, p) }
 
     fun restore(e: List<TrashEntry>, quiet: Boolean = false) =
         ops.run(R.string.op_restoring, { _: List<File> -> if (quiet) null else Msg(app.loc.resources.getQuantityString(R.plurals.restored, e.size, e.size)) }) { p -> Trash.restore(e, p) }

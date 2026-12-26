@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
@@ -83,6 +84,7 @@ fun moreActions(vm: Vm, items: List<FileItem>, inSheet: Boolean = false): List<F
         if (one != null) add(FileAction(if (one.path in fav.favorites) R.string.unfavorite else R.string.favorite, Icons.Outlined.StarOutline) { vm.prefs.toggleFavorite(one.path); vm.clearSelection() })
         add(FileAction(R.string.move_to_vault, Icons.Outlined.Lock) { vm.toVault(items) })
         add(FileAction(R.string.details, Icons.Outlined.Info) { vm.dialog = Dialog.Details(items) })
+        if (!inSheet && fav.trashDays > 0) add(FileAction(R.string.delete_forever, Icons.Outlined.DeleteForever) { vm.deleteForever(items) })
     }
 }
 
@@ -144,5 +146,6 @@ fun FileMenuSheet(vm: Vm, f: FileItem, onClose: () -> Unit) {
         Column(Modifier.padding(top = 8.dp)) { rest.forEach { a -> ActionRow(a.icon, stringResource(a.label)) { onClose(); a.run() } } }
         HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 4.dp), color = ak.line)
         ActionRow(Icons.Outlined.Delete, stringResource(R.string.delete), stringResource(if (s.trashDays > 0) R.string.goes_to_trash else R.string.is_permanent), if (ak.dark) Color(0xFFFF6F65) else Color(0xFFC62F25)) { onClose(); vm.delete(listOf(f)) }
+        if (s.trashDays > 0) ActionRow(Icons.Outlined.DeleteForever, stringResource(R.string.delete_forever), stringResource(R.string.skips_trash), if (ak.dark) Color(0xFFFF6F65) else Color(0xFFC62F25)) { onClose(); vm.deleteForever(listOf(f)) }
     }
 }

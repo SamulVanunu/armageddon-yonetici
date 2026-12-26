@@ -181,9 +181,23 @@ fun Dialogs(vm: Vm) {
             }
         }
         is Dialog.Confirm -> Box2(stringResource(d.title), close, { MainBtn(stringResource(d.ok), { close(); d.action() }, danger = d.danger) }) { Text(d.text, fontSize = 16.sp) }
+        is Dialog.Delete -> DeleteBox(d.files.size, d.files.singleOrNull()?.name, close) { forever -> close(); if (forever) vm.erase(d.files) else vm.toTrash(d.files) }
         is Dialog.CannotOpen -> CannotOpen(vm, d, close)
         Dialog.SortMenu -> SortDialog(vm, close)
         is Dialog.Place -> Choice(stringResource(d.title), (d.options + if (d.current.isNotEmpty() && d.options.none { it.first == d.current }) listOf(d.current to vm.placeName(d.current)) else emptyList()) + ("" to stringResource(R.string.choose_folder)), d.current.ifEmpty { " " }, close) { d.pick(it) }
         is Dialog.Install -> Box2(stringResource(R.string.install_title), close, { MainBtn(stringResource(R.string.install), { close(); vm.install(d.file) }) }) { Text(d.file.name, color = ak.text, fontSize = 16.sp, lineHeight = 22.sp); Text(stringResource(R.string.install_text), Modifier.padding(top = 10.dp), fontSize = 15.sp, lineHeight = 21.sp) }
+    }
+}
+
+/** "Silerken sor" açıkken: varsayılan çöp kutusu, işaretlenirse kalıcı. */
+@Composable
+fun DeleteBox(count: Int, name: String?, onClose: () -> Unit, onOk: (Boolean) -> Unit) {
+    var forever by remember { mutableStateOf(false) }
+    Box2(pluralStringResource(R.plurals.delete_ask, count, count), onClose, { MainBtn(stringResource(if (forever) R.string.delete_forever else R.string.delete), { onOk(forever) }, danger = true) }) {
+        if (name != null) Text(name, Modifier.padding(bottom = 8.dp), color = ak.text, fontSize = 16.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis)
+        Text(stringResource(if (forever) R.string.delete_no_undo else R.string.delete_to_trash), fontSize = 15.sp, lineHeight = 21.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { forever = !forever }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Checkbox(forever, null, Modifier.padding(end = 12.dp)); Text(stringResource(R.string.delete_forever), color = ak.text, fontSize = 16.sp)
+        }
     }
 }
