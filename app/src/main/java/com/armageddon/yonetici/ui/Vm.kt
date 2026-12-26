@@ -17,7 +17,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.armageddon.yonetici.App
 import com.armageddon.yonetici.R
+import com.armageddon.yonetici.data.AppInfo
 import com.armageddon.yonetici.data.Archives
+import com.armageddon.yonetici.data.Backup
+import com.armageddon.yonetici.data.extOf
 import com.armageddon.yonetici.data.Category
 import com.armageddon.yonetici.data.Conflict
 import com.armageddon.yonetici.data.Disk
@@ -27,7 +30,6 @@ import com.armageddon.yonetici.data.FileOps
 import com.armageddon.yonetici.data.Kind
 import com.armageddon.yonetici.data.PasswordNeeded
 import com.armageddon.yonetici.data.Server
-import com.armageddon.yonetici.data.Transfer
 import com.armageddon.yonetici.data.Trash
 import com.armageddon.yonetici.data.TrashEntry
 import com.armageddon.yonetici.data.VaultItem
@@ -62,8 +64,8 @@ sealed interface Screen {
     data class Pdf(val path: String, val secure: Boolean = false) : Screen
     data class Text(val path: String, val secure: Boolean = false) : Screen
     data class Arc(val path: String) : Screen
-    data class SendTv(val items: List<FileItem>) : Screen
-    data object Receive : Screen
+    data object Nearby : Screen
+    data object NearLink : Screen
     data object Analysis : Screen
     data object Apps : Screen
 }
@@ -78,6 +80,9 @@ sealed interface Dialog {
     data class Conflicts(val files: List<File>, val dest: File, val move: Boolean, val names: List<String>) : Dialog
     data class Confirm(@param:StringRes val title: Int, val text: String, @param:StringRes val ok: Int, val danger: Boolean = false, val action: () -> Unit) : Dialog
     data object SortMenu : Dialog
+    /** Hazır yerlerden biri ya da "Klasör seç". */
+    data class Place(@param:StringRes val title: Int, val options: List<Pair<String, String>>, val current: String, val pick: (String) -> Unit) : Dialog
+    data class Install(val file: File) : Dialog
     /** Uygulamanın içinde açamadığı dosya; ne olduğu ve ne yapılacağı anlatılır. */
     data class CannotOpen(val name: String, val path: String?, val vault: VaultItem?) : Dialog
 }
@@ -88,6 +93,8 @@ class BrowserTab(path: String) {
 }
 data class Clip(val files: List<File>, val cut: Boolean)
 /** "Yer seç" denince hedef klasör açılana kadar bekleyen çıkarma işi. */
+/** Kullanıcı klasörleri gezip bir yer seçerken altta duran çubuk. */
+class PlaceJob(@param:StringRes val text: Int, val run: (String) -> Unit)
 data class ExtractJob(val file: String, val picks: Set<String>, val base: String, val password: String)
 
 class Vm(application: Application) : AndroidViewModel(application) {
@@ -104,8 +111,16 @@ class Vm(application: Application) : AndroidViewModel(application) {
     val selection = mutableStateMapOf<String, FileItem>()
     var selecting by mutableStateOf(false)
     var dialog by mutableStateOf<Dialog?>(null)
+    var updateOpen by mutableStateOf(false)
     var clip by mutableStateOf<Clip?>(null)
     var extractJob by mutableStateOf<ExtractJob?>(null)
+    var placeJob by mutableStateOf<PlaceJob?>(null)
+    /** Yakındaki cihaza gönderilmek üzere seçilenler. */
+    val sentTo = HashMap<Int, com.armageddon.yonetici.ops.Peer>()
+    var outgoing by mutableStateOf<List<com.armageddon.yonetici.ops.Outgoing>>(emptyList())
+    /** Uygulamalar ekranında yedeklenmek üzere işaretlenenler. */
+    val pickedApps = mutableStateMapOf<String, AppInfo>()
+    var pickingApps by mutableStateOf(false)
     /** Arşiv açıkken doğru olduğu bilinen şifre. Yalnız bellekte durur. */
     val archivePasswords = HashMap<String, String>()
     /** TV'de listeye dönünce kumanda aynı satırda kalsın diye. */
@@ -138,7 +153,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
         .let { app.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
 
     fun onStart() {
-        stopped = false
+        stopped = false; app.front = true
         access = hasAccess()
         limited = access && Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()
         if (leftAt > 0 && prefs.value.appLock && System.currentTimeMillis() - leftAt > 30_000) appLocked = true
@@ -146,7 +161,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
     }
 
     fun onStop() {
-        stopped = true
+        stopped = true; app.front = false
         if (!appLocked) leftAt = System.currentTimeMillis()
         // Kasaya dosya taşınırken kilitleme; işlem bitince yukarıdaki izleyici kilitler.
         if (ops.state.value == null) lockVault()
@@ -211,6 +226,8 @@ class Vm(application: Application) : AndroidViewModel(application) {
     fun open(s: Screen) { clearSelection(); if (s is Screen.Arc) arcPlace.remove(s.path); stack.add(s) }
     fun back() {
         if (selecting) return clearSelection()
+        if (pickingApps && screen == Screen.Apps) { pickingApps = false; pickedApps.clear(); return }
+        if (screen == Screen.Nearby) outgoing = emptyList()
         if (screen is Screen.Arc) viewModelScope.launch(Dispatchers.IO) { app.peekDir.deleteRecursively() }
         if (screen == Screen.Browser) {
             val t = tabs.getOrNull(tabIndex)
@@ -347,13 +364,43 @@ class Vm(application: Application) : AndroidViewModel(application) {
     }
     private fun say(@StringRes id: Int) = ops.say(str(id))
 
-    fun sendToTv(items: List<FileItem>, host: String, port: Int, code: String, wrong: () -> Unit) {
-        val list = files(items)
-        ops.run(R.string.op_sending, { _: Unit ->
-            if (screen is Screen.SendTv) back()
-            Msg(app.loc.resources.getQuantityString(R.plurals.sent, list.size, list.size))
-        }, { e -> if (e is com.armageddon.yonetici.data.WrongCode) { wrong(); true } else false }) { p -> Transfer.send(host, port, code, list, p) }
+    /** Seçilen dosya ve klasörlerle gönderme ekranını açar. */
+    fun near(items: List<FileItem>) {
+        val l = files(items); clearSelection()
+        viewModelScope.launch {
+            outgoing = withContext(Dispatchers.IO) { com.armageddon.yonetici.ops.Nearby.of(l) }
+            if (outgoing.isEmpty() && l.isNotEmpty()) say(R.string.near_empty) else if (screen != Screen.Nearby) open(Screen.Nearby)
+        }
     }
+    /** Başka uygulamadan "Paylaş" ile gelenler. Yalnız içerik adresleri kabul edilir; kendi özel dosyalarımız dışarı istenemez. */
+    fun shared(uris: List<android.net.Uri>, text: String?) {
+        viewModelScope.launch {
+            val l = withContext(Dispatchers.IO) { uris.filter { it.scheme == "content" && it.authority != app.packageName + ".files" }.mapNotNull { u -> runCatching { incoming(u) }.getOrNull() } }
+            outgoing = l.ifEmpty { listOfNotNull(text?.takeIf { it.isNotBlank() }?.let { com.armageddon.yonetici.ops.Nearby.text(it) }) }
+            if (outgoing.isEmpty()) say(R.string.near_empty) else if (screen != Screen.Nearby) open(Screen.Nearby)
+        }
+    }
+    private fun incoming(u: android.net.Uri): com.armageddon.yonetici.ops.Outgoing {
+        val cr = app.contentResolver; var name: String? = null; var size = -1L
+        cr.query(u, null, null, null, null)?.use { q -> if (q.moveToFirst()) { q.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME).let { if (it >= 0) name = q.getString(it) }; q.getColumnIndex(android.provider.OpenableColumns.SIZE).let { if (it >= 0 && !q.isNull(it)) size = q.getLong(it) } } }
+        val type = cr.getType(u) ?: "application/octet-stream"
+        val n = (name ?: u.lastPathSegment?.substringAfterLast('/') ?: "dosya").let { if ('.' in it) it else it + (android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type)?.let { e -> ".$e" } ?: "") }
+        if (size <= 0) size = runCatching { cr.openAssetFileDescriptor(u, "r")?.use { it.length } }.getOrNull() ?: -1
+        if (size > 0) return com.armageddon.yonetici.ops.Outgoing(n, size, type) { cr.openInputStream(u) ?: throw java.io.IOException(n) }
+        // Boyunu söylemeyen kaynak önce geçici olarak kopyalanır; karşı tarafa boy önceden bildirilmelidir.
+        val f = File(File(app.cacheDir, "gonder").apply { mkdirs() }, System.nanoTime().toString()); cr.openInputStream(u)!!.use { i -> f.outputStream().use { i.copyTo(it) } }
+        return com.armageddon.yonetici.ops.Outgoing(n, f.length(), type) { f.inputStream() }
+    }
+
+    // Yer seçme
+    fun choosePlace(@StringRes title: Int, @StringRes bar: Int, sub: String, current: String, pick: (String) -> Unit) {
+        dialog = Dialog.Place(title, volumes.map { v -> v.root + "/" + sub to (when (v.type) { VolumeType.INTERNAL -> str(R.string.internal_storage); VolumeType.SD -> str(R.string.sd_card); VolumeType.USB -> "USB" } + " › " + sub) }, current, pick).let { d ->
+            d.copy(pick = { p -> if (p.isNotEmpty()) pick(p) else { clip = null; extractJob = null; placeJob = PlaceJob(bar) { x -> placeJob = null; stack.remove(Screen.Browser); pick(x) }; openFolder(internalRoot) } })
+        }
+    }
+    /** "/storage/emulated/0/Download" yerine "Dahili Hafıza › Download". */
+    fun placeName(p: String): String { val v = volumes.filter { p == it.root || p.startsWith(it.root + "/") }.maxByOrNull { it.root.length } ?: return p.substringAfterLast('/')
+        return listOf(when (v.type) { VolumeType.INTERNAL -> str(R.string.internal_storage); VolumeType.SD -> str(R.string.sd_card); VolumeType.USB -> "USB" }).plus(p.removePrefix(v.root).split('/').filter { it.isNotEmpty() }).joinToString(" › ") }
 
     /** TV'deki sol menü: her seçimde yığın baştan kurulur. */
     fun tvGo(t: Tab, vararg s: Screen) {
@@ -391,36 +438,46 @@ class Vm(application: Application) : AndroidViewModel(application) {
         }) { p -> vault.openTemp(v, p) }
     }
 
-    /** Uygulamanın kurulum dosyasını İndirilenler'e kopyalar. */
-    fun saveApk(app: com.armageddon.yonetici.data.AppInfo) = ops.run(R.string.op_copying, { f: File -> Msg(str(R.string.apk_saved, f.name)) }) { p ->
-        val dir = File(internalRoot, "Download").apply { mkdirs() }
-        val out = FileOps.freeName(dir, apkName(app))
-        File(app.apkPath).copyTo(out, overwrite = false)
-        p.touched += out.path
-        out
+    // Uygulama yedeği
+    fun pickBackupDir(then: () -> Unit = {}) = choosePlace(R.string.backup_place, R.string.backup_here, str(R.string.backup_folder), prefs.value.backupDir) { p -> prefs.update { it.copy(backupDir = p) }; then() }
+    fun backup(apps: List<AppInfo>) {
+        val dir = File(prefs.value.backupDir)
+        // Yer hiç seçilmediyse ya da USB çıkarıldıysa sorulur.
+        if (dir.path.isEmpty() || !(dir.isDirectory || dir.parentFile?.isDirectory == true)) return pickBackupDir { backup(apps) }
+        pickingApps = false; pickedApps.clear()
+        ops.run(R.string.op_backup, { r: IntArray ->
+            val res = app.loc.resources; val l = ArrayList<String>()
+            if (r[0] > 0) l += res.getQuantityString(R.plurals.backed_up, r[0], r[0]); if (r[1] > 0) l += res.getQuantityString(R.plurals.backup_same, r[1], r[1]); if (r[2] > 0) l += res.getQuantityString(R.plurals.backup_bad, r[2], r[2])
+            Msg(l.joinToString(". "), R.string.open_folder) { openFolder(dir.path) }
+        }) { p ->
+            val r = IntArray(3); p.total = apps.sumOf { it.apkSize }
+            for (a in apps) try {
+                val f = Backup.save(a, dir, p); r[if (f != null) 0 else 1]++
+                if (f != null && prefs.value.backupLast) Backup.dropOlder(a, dir, f, p) { Backup.infoOf(app, it) }
+            } catch (e: com.armageddon.yonetici.data.NoSpaceException) { throw e } catch (e: com.armageddon.yonetici.data.NeedUsbAccess) { throw e } catch (e: java.io.IOException) { r[2]++; if (apps.size == 1) throw e }
+            r
+        }
     }
+    fun install(f: File) = ops.run(R.string.op_installing, { _: Unit -> null }) { p -> Backup.install(app, f, p) }
 
     /** Kurulum dosyasını önce uygulamanın kendi önbelleğine kopyalar, sonra paylaşır. */
-    fun shareApk(app: com.armageddon.yonetici.data.AppInfo) = ops.run(R.string.op_copying, { out: File ->
+    fun shareApk(app: AppInfo) = ops.run(R.string.op_copying, { out: File ->
         val uri = androidx.core.content.FileProvider.getUriForFile(this.app, this.app.packageName + ".files", out)
         val i = android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, uri)
-            .setType("application/vnd.android.package-archive").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .setType(if (out.name.endsWith(".apk")) "application/vnd.android.package-archive" else "application/octet-stream").addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching { this.app.startActivity(android.content.Intent.createChooser(i, null).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { ops.say(str(R.string.no_app)) }
         null
-    }) { _ ->
+    }) { p ->
         val dir = File(this@Vm.app.cacheDir, "apk").apply { deleteRecursively(); mkdirs() }
-        File(app.apkPath).copyTo(File(dir, apkName(app)), overwrite = true)
-    }
-
-    private fun apkName(a: com.armageddon.yonetici.data.AppInfo): String {
-        val safe = a.label.replace(Regex("[\\\\/:*?\"<>|\u0000]"), " ").replace(Regex("\\s+"), " ").trim().ifEmpty { a.pkg }
-        return (if (a.version.isBlank()) safe else "$safe ${a.version}").take(120) + ".apk"
+        p.total = app.apkSize
+        Backup.save(app, dir, p)!!.also { p.touched.clear() }
     }
 
     /** Açılabilen türleri uygulama içinde gösterir; kalanlar için false döner. */
     fun view(item: FileItem, siblings: List<FileItem>): Boolean {
         if (item.isDir) { openFolder(item.path); return true }
+        if (extOf(item.name) in Backup.bundleExt) { dialog = Dialog.Install(item.file); return true }
         if (hiddenByXiaomi(item.name)) { dialog = Dialog.CannotOpen(item.name, item.path, null); return true }
         val same = siblings.filter { it.kind == item.kind }.map { it.path }.ifEmpty { listOf(item.path) }
         val i = same.indexOf(item.path).coerceAtLeast(0)

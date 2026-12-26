@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:ignore="ScopedStorage" />
-    <!-- Kullanıcının eklediği FTP/SMB sunucuları ve aynı Wi-Fi'da telefondan TV'ye gönderme için -->
+    <!-- Kullanıcının eklediği FTP/SMB sunucuları, aynı Wi-Fi'da dosya gönderme ve yeni sürüm denetimi için -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Dokunulan APK dosyasını Android'in kendi kurulum ekranına göndermek için -->
@@ -18,6 +18,11 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
     <!-- Her uygulamanın kapladığı yeri göstermek için; kullanıcı Ayarlar'dan kullanım erişimi verir -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <!-- Yakındaki cihazları bulmak için aynı Wi-Fi'daki duyuruları dinler -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Ekran kapanınca aktarım yarıda kalmasın diye -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Uzun kopyalama uygulamadan çıkınca yarım kalmasın diye -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -60,6 +65,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Başka uygulamaların "Paylaş" menüsünde ayrı bir ad ve simgeyle görünür -->
+        <activity-alias android:name=".Gonder" android:targetActivity=".MainActivity" android:exported="true" android:label="@string/near_send" android:icon="@mipmap/ic_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity-alias>
+
+        <service android:name=".ops.NearbyService" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name=".data.UpdateJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".data.InstallResult" android:exported="false" />
         <service android:name=".ops.OpService" android:exported="false" android:foregroundServiceType="dataSync" />
 
         <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService" android:enabled="false" android:exported="false">

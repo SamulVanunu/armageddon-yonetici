@@ -120,7 +120,7 @@ private val rail = listOf(
     RailItem(R.string.videos, Icons.Outlined.SmartDisplay) { it.tvGo(Tab.HOME, Screen.Files(Category.VIDEOS)) },
     RailItem(R.string.install_apk, Icons.Outlined.Android) { it.tvGo(Tab.HOME, Screen.Files(Category.APK)) },
     RailItem(R.string.network, Icons.Outlined.Lan) { it.tvGo(Tab.HOME, Screen.Network) },
-    RailItem(R.string.receive_from_phone, Icons.Outlined.MobileScreenShare) { it.tvGo(Tab.HOME, Screen.Receive) },
+    RailItem(R.string.near_short, Icons.Outlined.MobileScreenShare) { it.outgoing = emptyList(); it.tvGo(Tab.HOME, Screen.Nearby) },
     RailItem(R.string.tab_vault, Icons.Outlined.Lock) { it.tvGo(Tab.VAULT) },
     RailItem(R.string.tab_settings, Icons.Outlined.Settings) { it.tvGo(Tab.SETTINGS) },
 )
@@ -129,7 +129,7 @@ private fun railIndex(vm: Vm): Int = when (val s = vm.stack.getOrNull(1)) {
     Screen.Browser -> 1
     is Screen.Files -> when (s.cat) { Category.VIDEOS -> 2; Category.APK -> 3; else -> 0 }
     Screen.Network, is Screen.Remote -> 4
-    Screen.Receive -> 5
+    Screen.Nearby -> 5
     else -> if (vm.tab == Tab.SETTINGS) 7 else 0
 }
 
@@ -140,6 +140,8 @@ fun TvFrame(vm: Vm, content: @Composable () -> Unit) {
     val home = vm.screen == Screen.Main && vm.tab == Tab.HOME
     var railFocus by remember { mutableStateOf(false) }
     var hasFocus by remember { mutableStateOf(false) }
+    // [hasFocus] her sayfa açılışında elle sıfırlanır; odağın gerçekte nerede olduğunu bu tutar.
+    var inBody by remember { mutableStateOf(false) }
     val body = remember { FocusRequester() }
     val sel = remember { FocusRequester() }
     val key = Triple(vm.screen, vm.tab, vm.vaultOpen)
@@ -150,13 +152,13 @@ fun TvFrame(vm: Vm, content: @Composable () -> Unit) {
     }
     Box(Modifier.fillMaxSize()) {
         if (home) TvMountains(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(158.dp))
-        Box(Modifier.fillMaxSize().padding(start = if (home) 201.dp else 84.dp).focusRequester(body).onFocusChanged { hasFocus = it.hasFocus }.focusGroup()) { content() }
+        Box(Modifier.fillMaxSize().padding(start = if (home) 201.dp else 84.dp).focusRequester(body).onFocusChanged { hasFocus = it.hasFocus; inBody = it.hasFocus }.focusGroup()) { content() }
         val open = home || railFocus
         val w by animateDpAsState(if (open) 201.dp else 84.dp, label = "menu")
         Column(
             Modifier.fillMaxHeight().width(w).then(if (home) Modifier else Modifier.background(if (railFocus) ak.card else ak.bg))
                 // İçerikten sola geçince menüdeki açık bölüme; imleçli kumandadan tuşa dönünce içeriğe git.
-                .focusProperties { onEnter = { runCatching { if (hasFocus) sel.requestFocus() else body.requestFocus() } } }.onFocusChanged { railFocus = it.hasFocus }.focusGroup()
+                .focusProperties { onEnter = { runCatching { if (inBody) sel.requestFocus() else body.requestFocus() } } }.onFocusChanged { railFocus = it.hasFocus }.focusGroup()
                 .verticalScroll(rememberScrollState()).padding(start = if (open) 34.dp else 28.dp, end = 10.dp, top = 28.dp, bottom = 20.dp),
         ) {
             Row(Modifier.padding(bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -197,12 +199,13 @@ fun TvHome(vm: Vm) {
     LaunchedEffect(Unit) { vm.watchVolumes() }
     val watched by produceState(emptyList<Watched>(), version, vm.screen) { value = withContext(Dispatchers.IO) { vm.app.watch.recent(12) } }
     val recent by produceState(emptyList<FileItem>(), version) { value = withContext(Dispatchers.IO) { vm.app.media.query(Category.VIDEOS, 12) } }
-    TvHomeContent(vm.volumes, watched, recent, { vm.openFolder(it.root) }, { vm.open(Screen.Player(listOf(it), 0)) }, { it.go(vm) }, { vm.open(it) })
+    TvHomeContent(vm.volumes, watched, recent, { vm.openFolder(it.root) }, { vm.open(Screen.Player(listOf(it), 0)) }, { it.go(vm) }, { vm.open(it) }) { UpdateCard(vm, Modifier.padding(start = 18.dp, end = 36.dp, bottom = 16.dp)) }
 }
 
 @Composable
-fun TvHomeContent(volumes: List<Volume>, watched: List<Watched>, recent: List<FileItem>, onVolume: (Volume) -> Unit, onPlay: (String) -> Unit, onShortcut: (Shortcut) -> Unit, onScreen: (Screen) -> Unit) {
+fun TvHomeContent(volumes: List<Volume>, watched: List<Watched>, recent: List<FileItem>, onVolume: (Volume) -> Unit, onPlay: (String) -> Unit, onShortcut: (Shortcut) -> Unit, onScreen: (Screen) -> Unit, notice: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 30.dp, bottom = 34.dp)) {
+        notice()
         LazyRow(horizontalArrangement = Arrangement.spacedBy(15.dp), contentPadding = PaddingValues(start = 18.dp, end = 36.dp)) {
             items(volumes, key = { it.root }) { v ->
                 Card(Modifier.width(if (volumes.size > 2) 300.dp else 345.dp), { onVolume(v) }) {
@@ -366,57 +369,5 @@ private fun TvRow(i: FileItem, selecting: Boolean, selected: Boolean, modifier: 
         FileIcon(i.name, i.isDir, i.path, 35.dp)
         Text(i.name, Modifier.weight(1f).padding(horizontal = 15.dp), color = if (on) Color.White else ak.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
         if (selecting) SelectDot(selected) else Text(if (i.isDir) meta(i).substringBefore(" •") else size(i.size), color = if (on) Color(0xFFE3EEFF) else ak.dim, fontSize = 14.sp, maxLines = 1)
-    }
-}
-
-/** Telefondan dosya alma ekranı. Yalnız bu ekran açıkken dinlenir. */
-@Composable
-fun ReceiveScreen(vm: Vm) {
-    val r = vm.app.receiver
-    val s by r.state.collectAsState()
-    val view = LocalView.current
-    var place by remember { mutableStateOf(vm.volumes.firstOrNull { it.type == VolumeType.INTERNAL }) }
-    var pick by remember { mutableStateOf(false) }
-    LaunchedEffect(place) { r.dest = File(place?.root ?: vm.internalRoot, "Download") }
-    DisposableEffect(Unit) {
-        view.keepScreenOn = true
-        Thread { runCatching { r.start() }.onFailure { vm.ops.say(vm.ops.errorText(it)) } }.start()
-        onDispose { view.keepScreenOn = false; Thread { r.stop() }.start() }
-    }
-    if (pick) Choice(stringResource(R.string.save_place), vm.volumes.map { it to volumeName(it) }, place, { pick = false }) { place = it }
-    ReceiveContent(s, place?.let { volumeName(it) }.orEmpty() + " › Download", { r.newCode() }) { pick = true }
-}
-
-@Composable
-fun ReceiveContent(s: com.armageddon.yonetici.ops.ReceiveState, place: String, onCode: () -> Unit, onPlace: () -> Unit) {
-    val tv = LocalTv.current
-    Row(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 20.dp, top = if (tv) 30.dp else 50.dp, bottom = 28.dp)) {
-            Text(stringResource(R.string.receive_title), color = ak.text, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.receive_text), Modifier.padding(top = 6.dp), color = ak.dim, fontSize = 15.sp, lineHeight = 22.sp)
-            Row(Modifier.padding(top = 26.dp).semantics(true) {}, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                s.code.ifEmpty { "------" }.forEach { c -> Box(Modifier.size(60.dp, 80.dp).clip(RoundedCornerShape(14.dp)).background(ak.card).border(1.dp, ak.line, RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) { Text("$c", color = ak.text, fontSize = 42.sp, fontWeight = FontWeight.SemiBold) } }
-            }
-            Text(stringResource(R.string.receive_code_note), Modifier.padding(top = 14.dp), color = ak.dim, fontSize = 14.sp)
-            Text(if (s.address != null) stringResource(R.string.receive_address, s.address + if (s.port != com.armageddon.yonetici.ops.Receiver.PORT) ":" + s.port else "") else stringResource(R.string.no_wifi), Modifier.padding(top = 4.dp), color = ak.dim, fontSize = 14.sp)
-            Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                MainBtn(stringResource(R.string.new_code), onCode)
-                Card(Modifier, onPlace) { Text(stringResource(R.string.save_to, place), Modifier.padding(horizontal = 20.dp, vertical = 14.dp), fontSize = 15.sp) }
-            }
-        }
-        Column(Modifier.width(310.dp).fillMaxHeight().background(if (ak.dark) Color(0xFF0B0F18) else ak.card).padding(start = 22.dp, end = 34.dp, top = 34.dp)) {
-            Text(stringResource(R.string.incoming), Modifier.padding(bottom = 8.dp), color = ak.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            if (s.files.isEmpty()) Text(stringResource(R.string.nothing_incoming), color = ak.dim, fontSize = 14.sp)
-            LazyColumn(Modifier.weight(1f)) {
-                items(s.files, key = { it.id }) { x ->
-                    Column(Modifier.fillMaxWidth().tvStop().padding(vertical = 10.dp, horizontal = 4.dp)) {
-                        Text(x.name, color = ak.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
-                        val p = if (x.finished) 1f else if (x.size > 0) x.done.toFloat() / x.size else 0f
-                        Box(Modifier.padding(vertical = 7.dp).fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(ak.track)) { Box(Modifier.fillMaxWidth(p).height(6.dp).background(if (x.finished) Color(0xFF3FC47F) else if (x.failed) Danger else ak.blue)) }
-                        Text(when { x.finished -> stringResource(R.string.arrived, size(x.size)); x.failed -> stringResource(R.string.transfer_stopped); else -> "${size(x.done)} / ${size(x.size)}" }, color = ak.dim, fontSize = 13.sp)
-                    }
-                }
-            }
-        }
     }
 }

@@ -31,6 +31,7 @@ data class AppInfo(
     val system: Boolean,
     val launchable: Boolean,
     val updated: Long,
+    val code: Long = 0,
 )
 
 object Apps {
@@ -57,6 +58,7 @@ object Apps {
                 ai.flags and ApplicationInfo.FLAG_SYSTEM != 0,
                 runCatching { pm.getLaunchIntentForPackage(p.packageName) != null }.getOrDefault(false),
                 p.lastUpdateTime,
+                @Suppress("DEPRECATION") if (Build.VERSION.SDK_INT >= 28) p.longVersionCode else p.versionCode.toLong(),
             )
         }.sortedBy { foldText(it.label) }
     }

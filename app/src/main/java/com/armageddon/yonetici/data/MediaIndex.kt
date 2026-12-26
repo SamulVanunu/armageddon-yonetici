@@ -29,7 +29,7 @@ class MediaIndex(private val c: Context) {
             Category.AUDIO -> "${F.MEDIA_TYPE}=${F.MEDIA_TYPE_AUDIO}" to emptyList()
             Category.DOCS -> extClause(docExt)
             Category.ZIP -> extClause(zipExt)
-            Category.APK -> extClause(setOf("apk"))
+            Category.APK -> extClause(setOf("apk") + Backup.bundleExt)
             Category.DOWNLOADS -> "${F.DATA} LIKE ?" to listOf("%/Download/%")
             Category.LARGE -> { order = "${F.SIZE} DESC"; max = minOf(limit, 200); "${F.SIZE}>?" to listOf("1000000") }
             Category.RECENT -> { max = minOf(limit, 200); "${F.SIZE}>?" to listOf("0") }

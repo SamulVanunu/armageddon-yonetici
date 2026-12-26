@@ -183,5 +183,7 @@ fun Dialogs(vm: Vm) {
         is Dialog.Confirm -> Box2(stringResource(d.title), close, { MainBtn(stringResource(d.ok), { close(); d.action() }, danger = d.danger) }) { Text(d.text, fontSize = 16.sp) }
         is Dialog.CannotOpen -> CannotOpen(vm, d, close)
         Dialog.SortMenu -> SortDialog(vm, close)
+        is Dialog.Place -> Choice(stringResource(d.title), (d.options + if (d.current.isNotEmpty() && d.options.none { it.first == d.current }) listOf(d.current to vm.placeName(d.current)) else emptyList()) + ("" to stringResource(R.string.choose_folder)), d.current.ifEmpty { " " }, close) { d.pick(it) }
+        is Dialog.Install -> Box2(stringResource(R.string.install_title), close, { MainBtn(stringResource(R.string.install), { close(); vm.install(d.file) }) }) { Text(d.file.name, color = ak.text, fontSize = 16.sp, lineHeight = 22.sp); Text(stringResource(R.string.install_text), Modifier.padding(top = 10.dp), fontSize = 15.sp, lineHeight = 21.sp) }
     }
 }

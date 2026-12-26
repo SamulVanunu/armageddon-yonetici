@@ -11,10 +11,10 @@ import com.armageddon.yonetici.data.IntoItselfException
 import com.armageddon.yonetici.data.LockedRar
 import com.armageddon.yonetici.data.NeedUsbAccess
 import com.armageddon.yonetici.data.NoSpaceException
+import com.armageddon.yonetici.data.NotInstallable
+import com.armageddon.yonetici.data.NotOurs
 import com.armageddon.yonetici.data.PasswordNeeded
 import com.armageddon.yonetici.data.Progress
-import com.armageddon.yonetici.data.RemoteNoSpace
-import com.armageddon.yonetici.data.WrongCode
 import com.armageddon.yonetici.data.WrongPassword
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +32,7 @@ data class OpState(@param:StringRes val title: Int, val name: String, val done: 
     val fraction get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
 }
 class UsbRequest(val root: String, val retry: () -> Unit)
-class Msg(val text: String, val undo: (() -> Unit)? = null)
+class Msg(val text: String, @param:StringRes val label: Int = R.string.undo, val undo: (() -> Unit)? = null)
 
 /** Uzun işlemler ekrandan bağımsız, sırayla çalışır. Kısa sürmezse bildirimli servis uygulamayı ayakta tutar. */
 class Ops(private val app: App) {
@@ -47,7 +47,7 @@ class Ops(private val app: App) {
     @Volatile private var current: Progress? = null
 
     fun cancel() { current?.cancelled = true }
-    fun say(text: String, undo: (() -> Unit)? = null) { messages.tryEmit(Msg(text, undo)) }
+    fun say(text: String, undo: (() -> Unit)? = null) { messages.tryEmit(Msg(text, undo = undo)) }
 
     /** [fail] true dönerse hata orada ele alınmıştır. */
     fun <T> run(@StringRes title: Int, done: (T) -> Msg?, fail: ((Throwable) -> Boolean)? = null, block: (Progress) -> T) {
@@ -85,8 +85,8 @@ class Ops(private val app: App) {
         is IntoItselfException -> app.loc.getString(R.string.err_into_itself)
         is LockedRar -> app.loc.getString(R.string.err_rar)
         is WrongPassword, is PasswordNeeded -> app.loc.getString(R.string.err_archive_password)
-        is WrongCode -> app.loc.getString(R.string.err_code)
-        is RemoteNoSpace -> app.loc.getString(R.string.err_tv_space)
+        is NotInstallable -> app.loc.getString(R.string.install_unreadable)
+        is NotOurs -> app.loc.getString(R.string.update_not_ours)
         is AuthException -> app.loc.getString(R.string.err_auth)
         is FileAlreadyExistsException -> app.loc.getString(R.string.err_exists)
         is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException -> app.loc.getString(R.string.err_connect)

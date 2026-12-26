@@ -17,6 +17,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Badge
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.AutoDelete
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Info
@@ -50,6 +57,7 @@ import com.armageddon.yonetici.R
 import com.armageddon.yonetici.data.ThemeMode
 import com.armageddon.yonetici.data.TvMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -58,7 +66,7 @@ private fun Group(title: String, content: @Composable () -> Unit) = Card(Modifie
 }
 
 @Composable
-private fun Toggle(on: Boolean) = Switch(on, null, colors = androidx.compose.material3.SwitchDefaults.colors(uncheckedThumbColor = ak.dim, uncheckedBorderColor = ak.dim, uncheckedTrackColor = ak.card))
+internal fun Toggle(on: Boolean) = Switch(on, null, colors = androidx.compose.material3.SwitchDefaults.colors(uncheckedThumbColor = ak.dim, uncheckedBorderColor = ak.dim, uncheckedTrackColor = ak.card))
 
 @Composable
 fun SettingsScreen(vm: Vm) {
@@ -83,6 +91,7 @@ fun SettingsScreen(vm: Vm) {
         }
     }
     val close = { pick = "" }
+    var checking by remember { mutableStateOf(false) }; val scope = androidx.compose.runtime.rememberCoroutineScope(); val latest = stringResource(R.string.update_none); val forget = stringResource(R.string.near_forget_text)
     when (pick) {
         "theme" -> Choice(stringResource(R.string.theme), themes, s.theme, close) { t -> vm.prefs.update { it.copy(theme = t) } }
         "lang" -> Choice(stringResource(R.string.language), langs, lang, close) { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it)) }
@@ -105,6 +114,15 @@ fun SettingsScreen(vm: Vm) {
                 SettingRow(Icons.Outlined.Visibility, stringResource(R.string.hidden_files), onClick = { vm.prefs.update { it.copy(showHidden = !it.showHidden) } }) { Toggle(s.showHidden) }
                 SettingRow(Icons.Outlined.Delete, stringResource(R.string.trash), days.firstOrNull { it.first == s.trashDays }?.second, onClick = { pick = "trash" })
             }
+            Group(stringResource(R.string.near)) {
+                SettingRow(Icons.Outlined.Sensors, stringResource(R.string.near_always), sub = stringResource(R.string.near_always_sub), onClick = { vm.prefs.update { it.copy(nearAlways = !it.nearAlways) }; if (vm.prefs.value.nearAlways) com.armageddon.yonetici.ops.NearbyService.start(vm.app) }) { Toggle(s.nearAlways) }
+                SettingRow(Icons.Outlined.FolderOpen, stringResource(R.string.save_place), sub = vm.placeName(com.armageddon.yonetici.ops.AppHost(vm.app).dest().path), onClick = { vm.choosePlace(R.string.save_place, R.string.near_save_here, "Download", com.armageddon.yonetici.ops.AppHost(vm.app).dest().path) { p -> vm.prefs.update { it.copy(nearDir = p) } } })
+                if (s.trusted.isNotEmpty()) SettingRow(Icons.Outlined.VerifiedUser, stringResource(R.string.near_trusted), s.trusted.size.toString(), sub = s.trusted.joinToString(", ") { it.substringAfter('|') }, onClick = { vm.dialog = Dialog.Confirm(R.string.near_trusted, forget, R.string.near_forget) { vm.prefs.update { it.copy(trusted = emptyList()) } } })
+            }
+            Group(stringResource(R.string.backups)) {
+                SettingRow(Icons.Outlined.FolderZip, stringResource(R.string.backup_place), sub = s.backupDir.ifEmpty { null }?.let { vm.placeName(it) } ?: stringResource(R.string.backup_unset), onClick = { vm.pickBackupDir() })
+                SettingRow(Icons.Outlined.AutoDelete, stringResource(R.string.backup_last), sub = stringResource(R.string.backup_last_sub), onClick = { vm.prefs.update { it.copy(backupLast = !it.backupLast) } }) { Toggle(s.backupLast) }
+            }
             Group(stringResource(R.string.security)) {
                 val title = stringResource(R.string.app_lock); val need = stringResource(R.string.need_screen_lock)
                 SettingRow(Icons.Outlined.Lock, title, sub = stringResource(R.string.app_lock_sub), onClick = {
@@ -125,6 +143,10 @@ fun SettingsScreen(vm: Vm) {
             }
             Group(stringResource(R.string.other)) {
                 SettingRow(Icons.Outlined.Lan, "FTP / SMB", onClick = { vm.open(Screen.Network) })
+                if (vm.app.updater.allowed) {
+                    SettingRow(Icons.Outlined.Notifications, stringResource(R.string.update_auto), sub = stringResource(R.string.update_auto_sub), onClick = { vm.prefs.update { it.copy(updates = !it.updates) }; vm.app.updater.schedule() }) { Toggle(s.updates) }
+                    SettingRow(Icons.Outlined.SystemUpdate, stringResource(R.string.update_check), if (checking) "…" else "v" + BuildConfig.VERSION_NAME, onClick = { if (!checking) { checking = true; scope.launch { runCatching { withContext(Dispatchers.IO) { vm.app.updater.check() } }.onSuccess { if (it == null) vm.ops.say(latest) else vm.updateOpen = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; checking = false } } })
+                }
                 SettingRow(Icons.Outlined.Info, stringResource(R.string.about), onClick = { vm.open(Screen.About) })
             }
         }

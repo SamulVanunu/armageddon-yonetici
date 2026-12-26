@@ -78,6 +78,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) take(intent)
+        vm.app.updater.schedule(); Thread { runCatching { vm.app.updater.daily() } }.start()
+        if (vm.prefs.value.nearAlways) com.armageddon.yonetici.ops.NearbyService.start(this)
         setContent {
             val s by vm.prefs.state.collectAsState()
             val dark = isDark(s.theme)
@@ -95,6 +98,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onStart() { super.onStart(); vm.onStart() }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
+    /** Bildirimden ya da başka uygulamanın "Paylaş" menüsünden gelindi. */
+    @Suppress("DEPRECATION")
+    private fun take(i: Intent?) {
+        when (i?.action) {
+            UPDATE -> vm.updateOpen = true
+            NEARBY -> if (vm.screen != Screen.Nearby) vm.open(Screen.Nearby)
+            Intent.ACTION_SEND -> vm.shared(listOfNotNull(runCatching { i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull()), i.getStringExtra(Intent.EXTRA_TEXT))
+            Intent.ACTION_SEND_MULTIPLE -> vm.shared(runCatching { i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull().orEmpty(), null)
+        }
+    }
+    companion object { const val UPDATE = "guncelleme"; const val NEARBY = "yakin" }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) vm.onStop() }
 
     private fun allowNotify() {
@@ -156,7 +171,6 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
     var sheet by remember { mutableStateOf<FileItem?>(null) }
     val op by vm.ops.state.collectAsState()
     val noApp = stringResource(R.string.no_app)
-    val undo = stringResource(R.string.undo)
 
     if (vm.appLocked) {
         val title = stringResource(R.string.unlock_app)
@@ -169,7 +183,7 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
 
     LaunchedEffect(Unit) {
         vm.ops.messages.collectLatest { m ->
-            val r = snack.showSnackbar(m.text, if (m.undo != null) undo else null, duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
+            val r = snack.showSnackbar(m.text, if (m.undo != null) vm.app.loc.getString(m.label) else null, duration = if (m.undo != null) SnackbarDuration.Long else SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) m.undo?.invoke()
         }
     }
@@ -206,8 +220,8 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                 is Screen.Pdf -> PdfScreen(vm, s)
                 is Screen.Text -> TextScreen(vm, s)
                 is Screen.Arc -> ArchiveScreen(vm, s.path)
-                is Screen.SendTv -> SendScreen(vm, s.items)
-                Screen.Receive -> ReceiveScreen(vm)
+                Screen.Nearby -> NearbyScreen(vm)
+                Screen.NearLink -> NearLinkScreen(vm)
                 Screen.Analysis -> AnalysisScreen(vm)
                 Screen.Apps -> AppsScreen(vm)
             } }
@@ -234,6 +248,8 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                 }
             }
             Dialogs(vm)
+            NearbyAsk(vm, onLongOp)
+            UpdateBox(vm)
             sheet?.let { f -> FileMenuSheet(vm, f) { sheet = null } }
         }
     }

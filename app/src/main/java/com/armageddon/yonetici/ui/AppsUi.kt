@@ -8,6 +8,7 @@ import android.os.storage.StorageManager
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Android
@@ -137,10 +139,12 @@ fun AppsScreen(vm: Vm) {
     sheet?.let { app -> AppSheet(vm, app, usage) { sheet = null } }
     val first = remember { FocusRequester() }
     val target = shown.firstOrNull()?.pkg
-    LaunchedEffect(tv, target) { if (tv && target != null) { repeat(10) { kotlinx.coroutines.delay(50); if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } } }
+    LaunchedEffect(tv, target, vm.pickingApps) { if (tv && target != null && vm.pickedApps.isEmpty()) { repeat(10) { kotlinx.coroutines.delay(50); if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } } }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        TopBar(stringResource(R.string.apps), { vm.back() }) {
+        if (vm.pickingApps) TopBar(stringResource(R.string.n_selected, vm.pickedApps.size), { vm.back() }) {
+            Ic(Icons.Rounded.SelectAll, stringResource(R.string.select_all), { if (shown.all { it.pkg in vm.pickedApps }) vm.pickedApps.clear() else shown.forEach { vm.pickedApps[it.pkg] = it } })
+        } else TopBar(stringResource(R.string.apps), { vm.back() }) {
             Box {
                 var menu by remember { mutableStateOf(false) }
                 Ic(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort), { menu = true })
@@ -170,7 +174,7 @@ fun AppsScreen(vm: Vm) {
             when {
                 apps == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else -> LazyColumn(Modifier.fillMaxSize(), vm.listStates.getOrPut("apps") { LazyListState() }, PaddingValues(bottom = if (tv) 30.dp else 90.dp)) {
-                    if (!usage && Build.VERSION.SDK_INT >= 26) item(key = "usage") {
+                    if (!usage && !vm.pickingApps && Build.VERSION.SDK_INT >= 26) item(key = "usage") {
                         Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), { if (!usageSettings(c)) vm.ops.say(fail) }) {
                             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.Info, null, tint = ak.blueText)
@@ -182,7 +186,8 @@ fun AppsScreen(vm: Vm) {
                             }
                         }
                     }
-                    if (Build.VERSION.SDK_INT >= 30) item(key = "clear") {
+                    if (!vm.pickingApps && shown.isNotEmpty()) item(key = "backup") { Wide(Icons.Outlined.Archive, stringResource(R.string.backup_many)) { vm.pickingApps = true } }
+                    if (!vm.pickingApps && Build.VERSION.SDK_INT >= 30) item(key = "clear") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).tvRing(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { if (!clearCaches(c)) vm.ops.say(fail) }.heightIn(min = 54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.CleaningServices, null, Modifier.size(23.dp), tint = ak.blueText)
                             Text(stringResource(R.string.clear_caches), Modifier.padding(start = 16.dp), color = ak.blueText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
@@ -190,11 +195,12 @@ fun AppsScreen(vm: Vm) {
                     }
                     if (shown.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_apps), color = ak.dim, fontSize = 16.sp) } }
                     items(shown, key = { it.pkg }) { app ->
-                        AppRow(app, usage, sizes, if (app.pkg == target) Modifier.focusRequester(first) else Modifier) { sheet = app }
+                        AppRow(app, usage, sizes, if (app.pkg == target) Modifier.focusRequester(first) else Modifier, if (vm.pickingApps) app.pkg in vm.pickedApps else null, { vm.pickingApps = true; vm.pickedApps[app.pkg] = app }) { if (!vm.pickingApps) sheet = app else if (vm.pickedApps.remove(app.pkg) == null) vm.pickedApps[app.pkg] = app }
                     }
                 }
             }
         }
+        if (vm.pickingApps) ActionBar(size(vm.pickedApps.values.sumOf { it.apkSize }), stringResource(R.string.backup_go), { vm.back() }) { if (vm.pickedApps.isNotEmpty()) vm.backup(vm.pickedApps.values.sortedBy { it.label }) }
     }
 }
 
@@ -206,16 +212,24 @@ private fun AppChip(text: String, on: Boolean, onClick: () -> Unit) = Text(
 )
 
 @Composable
-private fun AppRow(app: AppInfo, usage: Boolean, sizes: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Long>, modifier: Modifier, onClick: () -> Unit) {
+private fun Wide(icon: ImageVector, text: String, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).tvRing(RoundedCornerShape(14.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon, null, Modifier.size(23.dp), tint = ak.blueText)
+    Text(text, Modifier.padding(start = 16.dp), color = ak.blueText, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun AppRow(app: AppInfo, usage: Boolean, sizes: androidx.compose.runtime.snapshots.SnapshotStateMap<String, Long>, modifier: Modifier, picked: Boolean?, onLong: () -> Unit, onClick: () -> Unit) {
     val c = LocalContext.current
     if (usage && Build.VERSION.SDK_INT >= 26) LaunchedEffect(app.pkg) { if (app.pkg !in sizes) withContext(Dispatchers.IO) { Apps.installedSize(c, app.pkg) }.let { if (it >= 0) sizes[app.pkg] = it } }
     val shown = sizes[app.pkg] ?: app.apkSize
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (picked == true) ak.cardHi else Color.Transparent).combinedClickable(role = Role.Button, onLongClick = onLong, onClick = onClick).heightIn(min = 68.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         AppIcon(app.pkg, 46.dp)
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(app.label, color = ak.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(listOf(size(shown), app.version.takeIf { it.isNotBlank() }?.let { stringResource(R.string.app_version, it) }).filterNotNull().joinToString(" • "), Modifier.padding(top = 2.dp), color = ak.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (picked != null) SelectDot(picked)
     }
 }
 
@@ -238,7 +252,7 @@ private fun AppSheet(vm: Vm, app: AppInfo, usage: Boolean, onClose: () -> Unit) 
         }
         if (app.launchable) AppAction(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.app_open)) { onClose(); if (!launchApp(c, app.pkg)) vm.ops.say(noApp) }
         AppAction(Icons.Outlined.Info, stringResource(R.string.app_info), stringResource(R.string.app_info_sub)) { onClose(); if (!appSettings(c, app.pkg)) vm.ops.say(fail) }
-        AppAction(Icons.Outlined.Download, stringResource(R.string.apk_save)) { onClose(); vm.saveApk(app) }
+        AppAction(Icons.Outlined.Archive, stringResource(R.string.backup_one), if (app.splits.isEmpty()) null else stringResource(R.string.backup_split)) { onClose(); vm.backup(listOf(app)) }
         AppAction(Icons.Outlined.Share, stringResource(R.string.apk_share)) { onClose(); vm.shareApk(app) }
         AppAction(Icons.Outlined.Delete, stringResource(R.string.app_uninstall), tint = Danger) { onClose(); if (!uninstallApp(c, app.pkg)) vm.ops.say(fail) }
     }

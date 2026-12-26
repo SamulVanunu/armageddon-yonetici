@@ -45,7 +45,7 @@ fun extOf(name: String): String = name.substringAfterLast('.', "").lowercase(Loc
 
 fun kindOf(name: String): Kind = when (val e = extOf(name)) {
     "pdf" -> Kind.PDF
-    "apk" -> Kind.APK
+    "apk", "apks", "xapk", "apkm" -> Kind.APK
     in imageExt -> Kind.IMAGE
     in videoExt -> Kind.VIDEO
     in audioExt -> Kind.AUDIO

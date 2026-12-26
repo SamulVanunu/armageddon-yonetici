@@ -29,7 +29,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Tab
-import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,7 +77,7 @@ fun moreActions(vm: Vm, items: List<FileItem>, inSheet: Boolean = false): List<F
         if (one != null && !one.isDir) add(FileAction(R.string.open_with, Icons.AutoMirrored.Outlined.OpenInNew) { vm.clearSelection(); if (!openExternal(c, one.path)) vm.ops.say(fail) })
         if (one != null && one.isDir && !tv) add(FileAction(R.string.open_new_tab, Icons.Outlined.Tab) { if (vm.screen != Screen.Browser) vm.openFolder(one.path) else vm.newTab(one.path) })
         if (files && !inSheet && !tv) add(FileAction(R.string.share, Icons.Outlined.Share) { if (!share(c, items)) vm.ops.say(fail) })
-        if (!tv) add(FileAction(R.string.send_to_tv, Icons.Rounded.CastConnected) { vm.open(Screen.SendTv(items)) })
+        add(FileAction(R.string.near_send, Icons.Rounded.Sensors) { vm.near(items) })
         if (one != null && vm.screen != Screen.Browser) add(FileAction(R.string.show_in_folder, Icons.Outlined.FolderOpen) { one.file.parent?.let { vm.openFolder(it) } })
         if (one == null || !Archives.canOpen(one.name)) if (!(inSheet && one?.isDir == true && !tv)) add(FileAction(R.string.compress, Icons.Outlined.Archive) { vm.dialog = Dialog.Compress(items) })
         if (one != null) add(FileAction(if (one.path in fav.favorites) R.string.unfavorite else R.string.favorite, Icons.Outlined.StarOutline) { vm.prefs.toggleFavorite(one.path); vm.clearSelection() })

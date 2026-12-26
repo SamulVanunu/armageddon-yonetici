@@ -15,10 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.net.ServerSocket
 import java.nio.charset.Charset
-import java.util.concurrent.CancellationException
-import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
@@ -73,30 +70,6 @@ class NewTest {
     }
     @Test fun oldPhoneKeyMatches() { val s = VaultCrypto.random(16); assertArrayEquals(VaultCrypto.derive("482916".toCharArray(), s, 5000), VaultCrypto.deriveOld("482916".toCharArray(), s, 5000)) }
 
-    /** TV ve telefon gerçek soketle konuşur. */
-    private fun pair(tvCode: String, phoneCode: String, dest: File, items: List<File>, p: Progress = Progress()): Pair<Throwable?, Throwable?> {
-        ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { s ->
-            var tv: Throwable? = null
-            val t = thread { tv = runCatching { s.accept().use { c -> c.soTimeout = 20_000; Transfer.receive(Channel.open(c.getInputStream(), c.getOutputStream(), tvCode, true), dest, Progress()) { _, _, _, _, _ -> } } }.exceptionOrNull() }
-            val phone = runCatching { Transfer.send("127.0.0.1", s.localPort, phoneCode, items, p) }.exceptionOrNull()
-            t.join(30_000); return tv to phone
-        }
-    }
-    @Test fun sendToTv() {
-        val a = tmp.newFolder(); val b = tmp.newFolder(); val v = f(a, "Köy evi.mp4", ByteArray(3_000_001) { (it % 251).toByte() }); f(a, "Klasör/alt/ş.txt", "1".toByteArray()); f(a, "Klasör/boş.txt", ByteArray(0)); f(b, "Köy evi.mp4", "eski".toByteArray())
-        val r = pair("482916", "482916", b, listOf(v, File(a, "Klasör")))
-        assertNull(r.first); assertNull(r.second)
-        assertEquals("eski", File(b, "Köy evi.mp4").readText()); assertArrayEquals(v.readBytes(), File(b, "Köy evi (1).mp4").readBytes()); assertEquals("1", File(b, "Klasör/alt/ş.txt").readText()); assertEquals(0, File(b, "Klasör/boş.txt").length())
-        assertTrue(b.walk().none { it.name.endsWith(".part") })
-    }
-    @Test fun wrongCodeSendsNothing() {
-        val a = tmp.newFolder(); val b = tmp.newFolder(); val r = pair("482916", "482917", b, listOf(f(a, "x", big)))
-        assertTrue(r.first is WrongCode); assertTrue("${r.second}", r.second is WrongCode); assertEquals(0, b.list()!!.size)
-    }
-    @Test fun cancelledSendLeavesNoHalfFile() {
-        val a = tmp.newFolder(); val b = tmp.newFolder(); val r = pair("1", "1", b, listOf(f(a, "x", ByteArray(8_000_000))), Progress { it.cancelled = it.done > 0 })
-        assertTrue(r.second is CancellationException); assertNotNull(r.first); assertEquals(0, b.list()!!.size)
-    }
     @Test fun watchRules() {
         val w = Watch(RuntimeEnvironment.getApplication()); val v = f(tmp.newFolder(), "a.mp4", ByteArray(1)); val h = 3_600_000L
         w.save(v.path, h / 2, h, 1); assertEquals(h / 2, w.get(v.path)!!.position); assertEquals(1, w.recent(5).size)

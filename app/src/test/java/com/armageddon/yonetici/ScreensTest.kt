@@ -199,10 +199,69 @@ class ScreensTest {
         assertTrue(vm.screen is Screen.Arc)
     }
 
-    @Test fun sendScreen() {
-        show { SendContent(2, 61_800_000, listOf(com.armageddon.yonetici.ops.TvDevice("Armageddon X96", "192.168.1.34", 48217)), false, {}) { _, _, _, _ -> } }
-        shot("23_gonder")
+    // --- Yakındakine gönder ---
+    private val pc = com.armageddon.yonetici.ops.Peer("A".repeat(64), "Masaüstü", "Windows", "desktop", "192.168.1.12", 53317, true)
+    private val box = com.armageddon.yonetici.ops.Peer("B".repeat(64), "Salon TV", "X96 Max", "tv", "192.168.1.34", 53317, true)
+    private val phone = com.armageddon.yonetici.ops.Peer("C".repeat(64), "Ayşe'nin telefonu", "Samsung SM-A546B", "mobile", "192.168.1.27", 53317, true)
+    private fun job(id: Int, inc: Boolean, p: String, st: com.armageddon.yonetici.ops.Step, n: Int = 1, done: Long = 0, total: Long = 0, speed: Long = 0, paths: List<String> = emptyList(), bad: Int = 0) = com.armageddon.yonetici.ops.Job(id, inc, p, n, total, st, "Tekne turu.mp4", 1, done, speed, bad, paths)
+    private fun out(n: String, s: Long) = com.armageddon.yonetici.ops.Outgoing(n, s, "x/y") { ByteArray(0).inputStream() }
+    private val S = com.armageddon.yonetici.ops.Step.DONE
+    private fun near(send: Boolean) = com.armageddon.yonetici.ui.NearState(listOf(phone, pc, box),
+        if (send) listOf(job(1, false, "Salon TV", com.armageddon.yonetici.ops.Step.RUNNING, 3, 320_000_000, 640_000_000, 24_500_000)) else listOf(job(3, true, "Masaüstü", S, 4, 88_000_000, 88_000_000, paths = listOf("/x")), job(2, false, "Ayşe'nin telefonu", com.armageddon.yonetici.ops.Step.REFUSED), job(1, true, "Salon TV", com.armageddon.yonetici.ops.Step.PARTIAL, 5, paths = listOf("/y"), bad = 2)),
+        if (send) listOf(out("a.mp4", 600_000_000), out("b.jpg", 4_000_000), out("c.pdf", 1_000_000)) else emptyList(), "Redmi Note 13", "Dahili Hafıza › Download", !send, "192.168.1.20")
+    @Test fun nearSend() { var to = ""; show { NearbyContent(near(true), NearActions(send = { to = it.name })) }; shot("60_yakin_gonder"); rule.onNodeWithText("Masaüstü").performClick(); assertEquals("Masaüstü", to) }
+    @Test fun nearReceive() { show { NearbyContent(near(false), NearActions(pick = {})) }; shot("61_yakin_al") }
+    @Test fun nearLight() { show(false) { NearbyContent(near(true), NearActions()) }; shot("61_yakin_acik") }
+    @Test @Config(fontScale = 1.5f, qualifiers = "tr-w360dp-h740dp-xhdpi") fun nearBigText() { show { NearbyContent(near(true), NearActions()) }; shot("61_yakin_buyuk_yazi") }
+    @Test @Config(qualifiers = TVQ) fun nearTv() { tv { TvFrame(vm.apply { tvGo(Tab.HOME, Screen.Nearby) }) { NearbyContent(near(false), NearActions()) } }; until { focused("Ayşe'nin telefonu") }; shot("62_yakin_tv") }
+    @Test fun nearQr() { show { NearLinkContent("http://192.168.1.20:53318/ab12cd34ef", 3, 605_000_000, 1) {} }; shot("63_yakin_karekod") }
+    private fun askOf(text: String? = null, known: Boolean = true) = com.armageddon.yonetici.ops.Ask(pc, known, listOf("Tekne turu.mp4" to 600_000_000L, "Tatil/IMG_1.jpg" to 4_000_000L, "Tatil/IMG_2.jpg" to 4_200_000L, "Kira sözleşmesi.pdf" to 900_000L, "e" to 5L, "f" to 5L).map { (n, z) -> com.armageddon.yonetici.ops.Offer(n, n, z, "", null, 0) }, text)
+    @Test fun nearAsk() { var r: Pair<Boolean, Boolean>? = null; show { AskBox(askOf(), "Dahili Hafıza › Download") { a, b -> r = a to b } }; rule.waitForIdle(); shot("64_yakin_onay"); rule.onNodeWithText("Bu cihazdan hep sormadan al").performClick(); rule.onNodeWithText("Kabul et").performClick(); assertEquals(true to true, r) }
+    @Test fun nearAskUnknown() { show { AskBox(askOf(known = false), "x") { _, _ -> } }; assertTrue(rule.onAllNodesWithText("Bu cihazdan hep sormadan al").fetchSemanticsNodes().isEmpty()) }
+    @Test @Config(qualifiers = TVQ) fun nearAskTv() { var r: Boolean? = null; tv { AskBox(askOf(), "Dahili Hafıza › Download") { a, _ -> r = a } }; rule.waitForIdle(); shot("65_yakin_onay_tv"); assertNull(r); rule.onNodeWithText("Reddet").performClick(); assertEquals(false, r) }
+    /** Motor ilk kez ana iş parçacığında kurulurken de tek kopya olmalı; yoksa istek bildirimi hiç çıkmaz. */
+    @Test fun requestIsNotifiedWhenAppIsInBackground() {
+        var a: com.armageddon.yonetici.ops.Nearby? = null; rule.runOnUiThread { a = app.nearby }; assertSame(a, app.nearby); app.front = false
+        a!!.ask.value = askOf(); val nm = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        until { nm.allNotifications.any { it.extras.getString("android.title") == "Masaüstü dosya göndermek istiyor" && it.actions.size == 2 } }
+        a.reply(a.ask.value!!, false); until { nm.allNotifications.isEmpty() }
     }
+    @Test fun nearText() { show { AskBox(askOf("https://github.com/SamulVanunu/armageddon-yonetici"), "x") { _, _ -> } }; shot("66_yakin_yazi") }
+
+    // --- Güncelleme ---
+    private val rel = com.armageddon.yonetici.data.Release("1.4.0", "https://x", 13_000_000, "", "<!-- tr -->\n### Eklenenler\n- Bir yenilik\n- **İkinci** yenilik, biraz daha uzun bir açıklamayla\n<!-- en -->\n### Added\n- One thing")
+    @Test fun updateCard() { show { Column { UpdateRow("1.4.0", Modifier, {}, {}); UpdateDialog(rel, 42, {}, {}) } }; shot("67_guncelleme"); assertEquals(listOf("Bir yenilik", "İkinci yenilik, biraz daha uzun bir açıklamayla"), rel.notes(true)); assertEquals(listOf("One thing"), rel.notes(false)) }
+    @Test fun githubAnswer() {
+        val o = org.json.JSONObject("""{"tag_name":"v1.10.0","draft":false,"prerelease":false,"body":"b","assets":[{"name":"a.aab","browser_download_url":"u0","size":1},{"name":"a.apk","browser_download_url":"u","size":7,"digest":"sha256:${"a".repeat(64)}"}]}""")
+        val r = com.armageddon.yonetici.data.Release.github(o)!!; assertEquals("1.10.0", r.version); assertEquals("u", r.url); assertEquals(64, r.hash.length)
+        assertTrue(com.armageddon.yonetici.data.Release.newer("1.10.0", "1.9.9")); assertFalse(com.armageddon.yonetici.data.Release.newer("1.3.0", "1.3.0")); assertNull(com.armageddon.yonetici.data.Release.github(o.put("draft", true)))
+    }
+
+    // --- Uygulama yedeği ---
+    @Test fun backupAsksPlaceThenSavesAll() {
+        apps(); File(root, "apks/parca.apk").writeBytes(ByteArray(5000) { it.toByte() }); val sp = File(root, "apks/parca.apk")
+        rule.onNodeWithText("Birden çok uygulama yedekle").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Sinema İzle").performClick(); rule.onNodeWithText("Not Defteri").performClick(); shot("68_yedek_sec")
+        rule.onNodeWithText("Yedekle").performClick(); rule.waitForIdle(); shot("69_yedek_yeri")
+        rule.onNodeWithText("Dahili Hafıza › Uygulama yedekleri").performClick()
+        val d = File(root, "Uygulama yedekleri"); until { File(d, "Sinema İzle 1.0.apk").exists() && File(d, "Not Defteri 1.0.apk").exists() && vm.ops.state.value == null }
+        assertEquals(42_000_000L, File(d, "Sinema İzle 1.0.apk").length()); assertFalse(vm.pickingApps); assertEquals(d.path, vm.prefs.value.backupDir)
+        // Parçalı uygulama tek dosyada; ikinci kez yedeklenince yenisi yazılmaz.
+        val a = Apps.list(app).first { it.pkg == "com.notdefteri" }.copy(splits = listOf(sp.path), code = 7); rule.runOnIdle { vm.backup(listOf(a)) }
+        until { File(d, "Not Defteri 1.0.apks").exists() && vm.ops.state.value == null }; assertEquals(BackupInfo("com.notdefteri", 7), Backup.infoOf(app, File(d, "Not Defteri 1.0.apks")))
+        java.util.zip.ZipFile(File(d, "Not Defteri 1.0.apks")).use { z -> assertEquals(setOf("armageddon.json", "base.apk", "parca.apk"), z.entries().asSequence().map { it.name }.toSet()); assertArrayEquals(sp.readBytes(), z.getInputStream(z.getEntry("parca.apk")).readBytes()) }
+        assertNull(Backup.save(a, d, Progress())); assertEquals(3, d.list()!!.size)
+        // Yalnız aynı uygulamanın eski yedeği silinir.
+        val yeni = a.copy(version = "2.0", code = 8); File(d, "Not Defteri Pro 1.0.apks").writeBytes(ByteArray(3)); val f = Backup.save(yeni, d, Progress())!!
+        Backup.dropOlder(yeni, d, f, Progress()) { if (it.name.startsWith("Not Defteri Pro")) BackupInfo("com.pro", 1) else if (it.name.endsWith("1.0.apk")) BackupInfo("com.notdefteri", 8) else Backup.infoOf(app, it) }
+        assertEquals(setOf("Sinema İzle 1.0.apk", "Not Defteri 1.0.apk", "Not Defteri 2.0.apks", "Not Defteri Pro 1.0.apks"), d.list()!!.toSet())
+    }
+    @Test fun backupFolderCanBeChosen() {
+        apps(); rule.runOnIdle { vm.pickBackupDir() }; rule.waitForIdle(); rule.onNodeWithText("Klasör seç…").performClick()
+        until { rule.onAllNodesWithText("Documents").fetchSemanticsNodes().isNotEmpty() }; rule.onNodeWithText("Documents").performClick(); until { vm.tabs[0].path.endsWith("/Documents") }; rule.waitForIdle(); shot("70_klasor_sec")
+        rule.onNodeWithText("Burayı seç").performClick(); rule.waitForIdle(); assertEquals(File(root, "Documents").path, vm.prefs.value.backupDir); assertEquals(Screen.Apps, vm.screen)
+    }
+    @Test fun bundleOpensInstaller() { start(); rule.runOnIdle { assertTrue(vm.view(item("Oyun.apks", 5), emptyList())) }; rule.waitForIdle(); shot("71_yedekten_kur"); assertTrue(vm.dialog is Dialog.Install); assertEquals(Kind.APK, kindOf("a.xapk")) }
 
     // --- TV ---
     private fun tv(dark: Boolean = true, c: @Composable () -> Unit) {
@@ -247,11 +306,6 @@ class ScreensTest {
         rule.runOnIdle { vm.tvGo(Tab.HOME, Screen.Network) }; rule.waitForIdle(); shot("35_tv_ag")
     }
 
-    @Test @Config(qualifiers = TVQ) fun tvReceive() {
-        val s = com.armageddon.yonetici.ops.ReceiveState("482916", "192.168.1.34", 48217, listOf(com.armageddon.yonetici.ops.Incoming(2, "Köy evi.mp4", 640_000_000, 320_000_000, false), com.armageddon.yonetici.ops.Incoming(1, "Radyo uygulaması.apk", 18_000_000, 18_000_000, true)))
-        tv { TvFrame(vm.apply { tvGo(Tab.HOME, Screen.Receive) }) { ReceiveContent(s, "Dahili Hafıza › Download", {}) {} } }
-        until { focused("Yeni kod") }; shot("36_tv_al")
-    }
     @Test @Config(qualifiers = TVQ) fun tvVaultAndMenu() {
         tv { TvFrame(vm.apply { tvGo(Tab.VAULT) }) { PinPad("12", app.getString(R.string.vault_intro), null, false, true, {}, {}, null) } }
         shot("37_tv_kasa")
@@ -349,7 +403,7 @@ class ScreensTest {
         apps(); shot("30_uygulamalar")
         rule.onNodeWithText("Sinema İzle").performClick()
         rule.waitForIdle(); shot("31_uygulama_menu")
-        assertTrue(rule.onAllNodesWithText("APK'sını kaydet").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(rule.onAllNodesWithText("Yedekle").fetchSemanticsNodes().isNotEmpty())
         assertTrue(rule.onAllNodesWithText("Kaldır").fetchSemanticsNodes().isNotEmpty())
     }
     @Test fun appsSearchAndSystem() {

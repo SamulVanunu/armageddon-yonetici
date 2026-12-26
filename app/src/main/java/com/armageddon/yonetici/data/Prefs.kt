@@ -19,6 +19,16 @@ data class Settings(
     val appLock: Boolean = false,
     val favorites: List<String> = emptyList(),
     val tv: TvMode = TvMode.AUTO,
+    /** Uygulama yedeklerinin klasörü; boşsa ilk yedekte sorulur. */
+    val backupDir: String = "",
+    val backupLast: Boolean = false,
+    /** Yakındaki cihazların gördüğü ad; boşsa telefonun kendi adı. */
+    val nearName: String = "",
+    val nearDir: String = "",
+    val nearAlways: Boolean = false,
+    /** Sormadan kabul edilen cihazlar: "parmak izi|ad". */
+    val trusted: List<String> = emptyList(),
+    val updates: Boolean = true,
 )
 
 class Prefs(c: Context) {
@@ -30,6 +40,7 @@ class Prefs(c: Context) {
     private inline fun <reified T : Enum<T>> enumOf(key: String, def: T): T =
         enumValues<T>().firstOrNull { it.name == sp.getString(key, null) } ?: def
 
+    private fun strings(k: String) = runCatching { JSONArray(sp.getString(k, "[]")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList())
     private fun load() = Settings(
         theme = enumOf("theme", ThemeMode.DARK),
         grid = sp.getBoolean("grid", false),
@@ -37,8 +48,11 @@ class Prefs(c: Context) {
         showHidden = sp.getBoolean("hidden", false),
         trashDays = sp.getInt("trashDays", 30),
         appLock = sp.getBoolean("appLock", false),
-        favorites = runCatching { JSONArray(sp.getString("fav", "[]")).let { a -> List(a.length()) { a.getString(it) } } }.getOrDefault(emptyList()),
+        favorites = strings("fav"),
         tv = enumOf("tv", TvMode.AUTO),
+        backupDir = sp.getString("backupDir", "").orEmpty(), backupLast = sp.getBoolean("backupLast", false),
+        nearName = sp.getString("nearName", "").orEmpty(), nearDir = sp.getString("nearDir", "").orEmpty(), nearAlways = sp.getBoolean("nearAlways", false),
+        trusted = strings("trusted"), updates = sp.getBoolean("updates", true),
     )
 
     fun update(f: (Settings) -> Settings) {
@@ -47,7 +61,9 @@ class Prefs(c: Context) {
         sp.edit().putString("theme", s.theme.name).putString("tv", s.tv.name).putBoolean("grid", s.grid)
             .putString("sortBy", s.sort.by.name).putBoolean("sortDesc", s.sort.descending)
             .putBoolean("hidden", s.showHidden).putInt("trashDays", s.trashDays)
-            .putBoolean("appLock", s.appLock).putString("fav", JSONArray(s.favorites).toString()).apply()
+            .putBoolean("appLock", s.appLock).putString("fav", JSONArray(s.favorites).toString())
+            .putString("backupDir", s.backupDir).putBoolean("backupLast", s.backupLast).putString("nearName", s.nearName).putString("nearDir", s.nearDir)
+            .putBoolean("nearAlways", s.nearAlways).putString("trusted", JSONArray(s.trusted).toString()).putBoolean("updates", s.updates).apply()
     }
 
     fun toggleFavorite(path: String) = update {

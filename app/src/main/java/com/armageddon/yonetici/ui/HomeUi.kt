@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material3.DropdownMenu
@@ -86,6 +87,7 @@ val quick = listOf(
 )
 val allShortcuts = quick + listOf(
     Shortcut(R.string.apps, Icons.Rounded.Apps, Color(0xFF2FB56C)) { it.open(Screen.Apps) },
+    Shortcut(R.string.near_short, Icons.Rounded.Sensors, Color(0xFF3F9CFF)) { it.outgoing = emptyList(); it.open(Screen.Nearby) },
     Shortcut(R.string.apks, Icons.Rounded.Android, Color(0xFF4B8DF0)) { it.open(Screen.Files(Category.APK)) },
     Shortcut(R.string.recent, Icons.Rounded.History, Color(0xFF3692FF)) { it.open(Screen.Files(Category.RECENT)) },
     Shortcut(R.string.favorites, Icons.Rounded.Star, Color(0xFFF2A73B)) { it.open(Screen.Favorites) },
@@ -128,14 +130,14 @@ fun HomeScreen(vm: Vm) {
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.watchVolumes() }
     Pull(vm.measuring, { vm.refreshStorage() }) { HomeContent(
         vm.volumes, recent, { vm.openFolder(it.root) }, { it.go(vm) }, { vm.open(Screen.Search) }, { vm.open(it) },
-        { vm.open(Screen.Files(Category.RECENT)) }, { menu.open(it, recent) }, { menu.more(it) }, vm.measuring,
-    ) { vm.refreshStorage() } }
+        { vm.open(Screen.Files(Category.RECENT)) }, { menu.open(it, recent) }, { menu.more(it) }, vm.measuring, { vm.refreshStorage() },
+    ) { UpdateCard(vm, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) } }
 }
 
 @Composable
 fun HomeContent(
     volumes: List<Volume>, recent: List<FileItem>, onVolume: (Volume) -> Unit, onShortcut: (Shortcut) -> Unit, onSearch: () -> Unit, onScreen: (Screen) -> Unit,
-    onAllRecent: () -> Unit, onFile: (FileItem) -> Unit, onMore: (FileItem) -> Unit, busy: Boolean = false, onRefresh: () -> Unit = {},
+    onAllRecent: () -> Unit, onFile: (FileItem) -> Unit, onMore: (FileItem) -> Unit, busy: Boolean = false, onRefresh: () -> Unit = {}, notice: @Composable () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -153,7 +155,7 @@ fun HomeContent(
                         Box {
                             Ic(Icons.Rounded.MoreVert, stringResource(R.string.more), { menu = true })
                             DropdownMenu(menu, { menu = false }) {
-                                listOf(R.string.favorites to Screen.Favorites, R.string.network to Screen.Network, R.string.trash to Screen.TrashBin, R.string.about to Screen.About).forEach { (l, s) ->
+                                listOf(R.string.near to Screen.Nearby, R.string.favorites to Screen.Favorites, R.string.network to Screen.Network, R.string.trash to Screen.TrashBin, R.string.about to Screen.About).forEach { (l, s) ->
                                     DropdownMenuItem({ Text(stringResource(l), fontSize = 16.sp) }, { menu = false; onScreen(s) })
                                 }
                             }
@@ -198,7 +200,7 @@ fun HomeContent(
                 if (pair.size == 1 && volumes.size > 2) Spacer(Modifier.weight(1f))
             }
         }
-        item { Spacer(Modifier.height(10.dp)); SectionTitle(stringResource(R.string.quick_access)) }
+        item { notice(); Spacer(Modifier.height(10.dp)); SectionTitle(stringResource(R.string.quick_access)) }
         items(quick.chunked(3)) { ShortcutRow(it, onShortcut) }
         item { Spacer(Modifier.height(6.dp)); SectionTitle(stringResource(R.string.recent_files), if (recent.isEmpty()) null else stringResource(R.string.all), onAllRecent) }
         if (recent.isEmpty()) item { Text(stringResource(R.string.no_recent), Modifier.padding(horizontal = 20.dp), color = ak.dim, fontSize = 15.sp) }

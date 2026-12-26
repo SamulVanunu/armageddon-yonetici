@@ -252,7 +252,7 @@ fun BrowserScreen(vm: Vm) {
                 list.isEmpty() -> Empty(Icons.Outlined.FolderOpen, stringResource(R.string.empty_folder))
                 else -> FileList(vm, list, s.grid, vm.listStates.getOrPut(path) { LazyListState() }, vm.gridStates.getOrPut(path) { LazyGridState() })
             }
-            if (!vm.selecting && vm.clip == null && vm.extractJob == null && items?.second != null) Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)) {
+            if (!vm.selecting && vm.clip == null && vm.extractJob == null && vm.placeJob == null && items?.second != null) Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(20.dp)) {
                 FloatingActionButton({ add = true }, shape = CircleShape, containerColor = Color(0xFF0E5FE6), contentColor = Color.White) { Icon(Icons.Rounded.Add, stringResource(R.string.create), Modifier.size(30.dp)) }
                 DropdownMenu(add, { add = false }) {
                     DropdownMenuItem({ Text(stringResource(R.string.new_folder), fontSize = 16.sp) }, { add = false; vm.dialog = Dialog.NewFolder(path) })
@@ -268,8 +268,9 @@ fun BrowserScreen(vm: Vm) {
 /** Yapıştırma veya "buraya çıkar" bekliyorsa görünen çubuk. */
 @Composable
 fun BrowserBars(vm: Vm, path: String) {
-    val job = vm.extractJob
-    if (job != null) ActionBar(stringResource(R.string.pick_place), stringResource(R.string.extract_here), { vm.extractJob = null }) { vm.extract(job, File(path), null) }
+    val job = vm.extractJob; val place = vm.placeJob
+    if (place != null) ActionBar(stringResource(place.text), stringResource(R.string.use_here), { vm.placeJob = null }) { place.run(path) }
+    else if (job != null) ActionBar(stringResource(R.string.pick_place), stringResource(R.string.extract_here), { vm.extractJob = null }) { vm.extract(job, File(path), null) }
     else vm.clip?.let { PasteBar(it.files.size, it.cut, { vm.clip = null }) { vm.paste(path) } }
 }
 

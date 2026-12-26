@@ -33,10 +33,4 @@ class LiveServerTest {
     @Test fun smbShares() { assumeTrue(System.getenv("CANLI_SUNUCU") == "1"); openRemote(srv(Protocol.SMB, 445)).use { assertTrue(it.list("/").any { x -> x.name == "paylas" && x.isDir }) } }
 
     /** Çalışan bir TV'ye gönderir: CANLI_TV=adres:port:kod, CANLI_DOSYA=yol */
-    @Test fun sendToTv() {
-        val t = System.getenv("CANLI_TV"); org.junit.Assume.assumeTrue(t != null)
-        val (h, p, k) = t!!.split(':')
-        try { com.armageddon.yonetici.data.Transfer.send(h, p.toInt(), if (k == "000000") "111111" else "000000", listOf(java.io.File(System.getenv("CANLI_DOSYA"))), com.armageddon.yonetici.data.Progress()); org.junit.Assert.fail() } catch (_: com.armageddon.yonetici.data.WrongCode) {}
-        com.armageddon.yonetici.data.Transfer.send(h, p.toInt(), k, listOf(java.io.File(System.getenv("CANLI_DOSYA"))), com.armageddon.yonetici.data.Progress())
-    }
 }
