@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Evdeki NAS cihazlarının WebDAV adresi çoğu zaman düz http'dir; kullanıcı eklerken uyarılır. Bulut hizmetleri hep https kullanır. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">dropboxapi.com</domain>
+        <domain includeSubdomains="true">microsoft.com</domain>
+        <domain includeSubdomains="true">microsoftonline.com</domain>
+        <domain includeSubdomains="true">box.com</domain>
+        <domain includeSubdomains="true">yandex.com</domain>
+        <domain includeSubdomains="true">pcloud.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+    </domain-config>
+</network-security-config>

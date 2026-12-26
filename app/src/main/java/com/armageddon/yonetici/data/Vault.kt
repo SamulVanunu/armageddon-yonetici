@@ -30,7 +30,7 @@ sealed interface PinResult {
  * Dosyalar rastgele bir ana anahtarla şifrelenir. Ana anahtar iki ayrı kilitle saklanır:
  * PIN'den türetilen anahtar + telefonun donanım anahtarı, ya da parmak iziyle açılan donanım anahtarı.
  */
-class Vault(private val c: Context) {
+class Vault(private val c: Context) : Secrets {
     private val sp = c.getSharedPreferences("vault", Context.MODE_PRIVATE)
     private val dir = File(c.filesDir, "vault").apply { mkdirs() }
     private val index = File(dir, "index")
@@ -59,8 +59,8 @@ class Vault(private val c: Context) {
     private fun decCipher(k: SecretKey, blob: ByteArray) =
         Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, blob, 0, 12)) }
 
-    fun encryptSecret(s: String): String = wrap(encCipher(deviceKey("vault_device", false)), s.toByteArray())
-    fun decryptSecret(s: String): String? = runCatching {
+    override fun encryptSecret(s: String): String = wrap(encCipher(deviceKey("vault_device", false)), s.toByteArray())
+    override fun decryptSecret(s: String): String? = runCatching {
         val b = s.unb64(); String(decCipher(deviceKey("vault_device", false), b).doFinal(b, 12, b.size - 12))
     }.getOrNull()
 

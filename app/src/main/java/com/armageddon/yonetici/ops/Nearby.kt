@@ -52,7 +52,9 @@ data class Job(
 }
 
 /** Karşı tarafın gönderme isteği; kullanıcı yanıtlayana kadar hiçbir dosya inmez. */
-class Ask(val peer: Peer, val known: Boolean, val files: List<Offer>, val text: String?) {
+class Ask(val peer: Peer, val known: Boolean, val files: List<Offer>, val text: String?, val web: Boolean = false) {
+    /** Tarayıcıdan gelen istekte: ekran kapanana kadar bir daha sorulmasın. */
+    @Volatile var stay = false
     val total get() = files.sumOf { it.size }
     val answer = CompletableFuture<Boolean>()
 }
@@ -223,22 +225,34 @@ class Nearby(private val env: NearbyHost, private val me: () -> Identity, privat
         val a = Ask(peer, real != null, offers, text); val sid = UUID.randomUUID().toString()
         // Yazı mesajı dosya indirmez: gönderen beklemesin, yazı ekranda kalsın.
         if (text != null) { if (ask.value != null) no(409, "busy"); ask.value = a; return Res(204) }
-        synchronized(gate) { if (session != null || pending != null) no(409, "busy"); pending = r.ip to a }
+        return json(200, admit(r.ip, a, sid, real != null && env.trusted(real)) { r.gone(400) })
+    }
+
+    /** Kullanıcıya sorar, kabul edilirse oturumu açar. [gone] kısa süre bekler ve gönderen vazgeçtiyse true döner. */
+    private fun admit(ip: String, a: Ask, sid: String, trusted: Boolean, gone: () -> Boolean): JSONObject {
+        val peer = a.peer; val offers = a.files
+        synchronized(gate) { if (session != null || pending != null) no(409, "busy"); pending = ip to a }
         try {
-            if (real != null && env.trusted(real)) a.answer.complete(true) else ask.value = a
+            if (trusted) a.answer.complete(true) else ask.value = a
             val until = System.nanoTime() + ASK_MS * 1_000_000
-            while (!a.answer.isDone) if (System.nanoTime() > until || r.gone(400)) a.answer.complete(false)
+            while (!a.answer.isDone) if (System.nanoTime() > until || gone()) a.answer.complete(false)
             if (!a.answer.get()) no(403, "rejected")
             val dest = env.dest()
             if (!Disk.mkdirs(dest)) no(500, "folder")
             val job = Job(ids.incrementAndGet(), true, peer.name, offers.size, a.total, Step.RUNNING)
             try { FileOps.ensureSpace(dest, a.total) } catch (e: NoSpaceException) { put(job.copy(step = Step.NO_SPACE)); no(500, "space") }
-            val s = Session(sid, r.ip, peer, job.id, offers.associate { it.id to Slot(it, UUID.randomUUID().toString()) }, dest)
+            val s = Session(sid, ip, peer, job.id, offers.associate { it.id to Slot(it, UUID.randomUUID().toString()) }, dest)
             synchronized(gate) { session = s; pending = null }
             put(job); pool.execute { watch(s) }
-            return json(200, JSONObject().put("sessionId", sid).put("files", JSONObject().apply { s.files.forEach { (k, v) -> put(k, v.token) } }))
+            return JSONObject().put("sessionId", sid).put("files", JSONObject().apply { s.files.forEach { (k, v) -> put(k, v.token) } })
         } finally { synchronized(gate) { if (pending?.second === a) pending = null }; ask.update { if (it === a) null else it } }
     }
+
+    // ---- Tarayıcıdan alma (WebDrop): aynı onay, aynı oturum, aynı aktarım listesi.
+    fun webAsk(ip: String, a: Ask, trusted: Boolean, gone: () -> Boolean) = admit(ip, a, UUID.randomUUID().toString(), trusted, gone)
+    fun webUpload(r: Req) = upload(r)
+    fun webCancel(ip: String, sid: String?) = cancelled(ip, sid)
+    fun webAlive(ip: String, sid: String?) = session?.let { it.ip == ip && it.id == sid && !it.ended } == true
 
     /** Gönderen bağlantıyı koparıp hiç dönmezse oturum açık kalmasın. */
     private fun watch(s: Session) { while (!s.ended) { Thread.sleep(500); if (synchronized(s) { s.busy == 0 } && System.nanoTime() - s.touched > IDLE_MS * 1_000_000) end(s, Step.FAILED) } }

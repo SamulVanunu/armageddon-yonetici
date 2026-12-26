@@ -374,7 +374,7 @@ fun SearchScreen(vm: Vm) {
                 Icon(Icons.Rounded.Search, null, tint = ak.blueText)
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     if (q.isEmpty()) Text(stringResource(R.string.search_hint), color = ak.dim, fontSize = 17.sp, maxLines = 1)
-                    BasicTextField(q, { q = it }, Modifier.fillMaxWidth().focusRequester(focus), textStyle = TextStyle(ak.text, 17.sp), cursorBrush = SolidColor(ak.blueText), singleLine = true,
+                    BasicTextField(q, { q = it }, Modifier.fillMaxWidth().tvEdit().focusRequester(focus), textStyle = TextStyle(ak.text, 17.sp), cursorBrush = SolidColor(ak.blueText), singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { fm.clearFocus() }))
                 }
                 if (q.isNotEmpty()) Ic(Icons.Rounded.Close, stringResource(R.string.clear), { q = "" })

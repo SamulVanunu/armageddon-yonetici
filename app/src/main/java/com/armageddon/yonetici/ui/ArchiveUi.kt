@@ -208,7 +208,7 @@ private fun TopSearch(q: String, onQ: (String) -> Unit, onClose: () -> Unit) {
     val f = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { f.requestFocus() } }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 6.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(q, onQ, Modifier.weight(1f).focusRequester(f), placeholder = { Text(stringResource(R.string.search_in_archive)) }, singleLine = true, shape = RoundedCornerShape(26.dp), textStyle = TextStyle(ak.text, 17.sp))
+        OutlinedTextField(q, onQ, Modifier.weight(1f).tvEdit().focusRequester(f), placeholder = { Text(stringResource(R.string.search_in_archive)) }, singleLine = true, shape = RoundedCornerShape(26.dp), textStyle = TextStyle(ak.text, 17.sp))
         Ic(Icons.Rounded.Close, stringResource(R.string.clear), onClose)
     }
 }
@@ -216,7 +216,7 @@ private fun TopSearch(q: String, onQ: (String) -> Unit, onClose: () -> Unit) {
 @Composable
 private fun PasswordField(v: String, bad: Boolean, onV: (String) -> Unit, onDone: () -> Unit) {
     var show by remember { mutableStateOf(false) }
-    OutlinedTextField(v, onV, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.password)) }, singleLine = true, isError = bad, supportingText = if (bad) ({ Text(stringResource(R.string.wrong_password), fontSize = 14.sp) }) else null,
+    OutlinedTextField(v, onV, Modifier.fillMaxWidth().tvEdit(), label = { Text(stringResource(R.string.password)) }, singleLine = true, isError = bad, supportingText = if (bad) ({ Text(stringResource(R.string.wrong_password), fontSize = 14.sp) }) else null,
         visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(), shape = RoundedCornerShape(14.dp), textStyle = TextStyle(ak.text, 17.sp),
         trailingIcon = { Ic(if (show) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, stringResource(if (show) R.string.hide_password else R.string.show_password), { show = !show }, ak.dim) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onDone = { onDone() }))
@@ -225,7 +225,7 @@ private fun PasswordField(v: String, bad: Boolean, onV: (String) -> Unit, onDone
 @Composable
 private fun PasswordBox(bad: Boolean, onClose: () -> Unit, onOk: (String) -> Unit) {
     var v by remember { mutableStateOf("") }
-    Box2(stringResource(R.string.archive_locked), onClose, { MainBtn(stringResource(R.string.ok), { onOk(v) }, enabled = v.isNotEmpty()) }) { PasswordField(v, bad && v.isEmpty(), { v = it }) { if (v.isNotEmpty()) onOk(v) } }
+    Box2(stringResource(R.string.archive_locked), onClose, { MainBtn(stringResource(R.string.ok), { onOk(v) }, enabled = v.isNotEmpty()) }, first = true) { PasswordField(v, bad && v.isEmpty(), { v = it }) { if (v.isNotEmpty()) onOk(v) } }
 }
 
 @Composable

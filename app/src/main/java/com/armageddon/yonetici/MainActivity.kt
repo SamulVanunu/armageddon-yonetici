@@ -104,12 +104,13 @@ class MainActivity : AppCompatActivity() {
     private fun take(i: Intent?) {
         when (i?.action) {
             UPDATE -> vm.updateOpen = true
+            CLOUD -> if (vm.screen != Screen.Network && vm.screen !is Screen.Remote) vm.open(Screen.Network)
             NEARBY -> if (vm.screen != Screen.Nearby) vm.open(Screen.Nearby)
             Intent.ACTION_SEND -> vm.shared(listOfNotNull(runCatching { i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull()), i.getStringExtra(Intent.EXTRA_TEXT))
             Intent.ACTION_SEND_MULTIPLE -> vm.shared(runCatching { i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) }.getOrNull().orEmpty(), null)
         }
     }
-    companion object { const val UPDATE = "guncelleme"; const val NEARBY = "yakin" }
+    companion object { const val UPDATE = "guncelleme"; const val NEARBY = "yakin"; const val CLOUD = "bulut" }
     override fun onStop() { super.onStop(); if (!isChangingConfigurations) vm.onStop() }
 
     private fun allowNotify() {
@@ -222,6 +223,7 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                 is Screen.Arc -> ArchiveScreen(vm, s.path)
                 Screen.Nearby -> NearbyScreen(vm)
                 Screen.NearLink -> NearLinkScreen(vm)
+                Screen.NearDrop -> NearDropScreen(vm)
                 Screen.Analysis -> AnalysisScreen(vm)
                 Screen.Apps -> AppsScreen(vm)
             } }

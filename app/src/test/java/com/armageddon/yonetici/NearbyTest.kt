@@ -108,6 +108,42 @@ class NearbyTest {
         } finally { l.stop() }
     }
 
+    // ---- Tarayıcıdan alma
+    private fun web(n: String, dst: File, f: (Nearby, com.armageddon.yonetici.ops.WebDrop) -> Unit) { val b = Nearby(Host(n, dst), { id(n) }, 41317).also { open += it }; val w = com.armageddon.yonetici.ops.WebDrop(b, "Salon TV", listOf(48080)); w.start(); try { f(b, w) } finally { w.stop() } }
+    private fun post(w: com.armageddon.yonetici.ops.WebDrop, path: String, body: ByteArray = ByteArray(0)) = httpCall("127.0.0.1", w.port.value, null, "POST", path, body, readMs = 20_000)
+    private fun key(w: com.armageddon.yonetici.ops.WebDrop) = w.url("x").substringAfterLast('/')
+    private fun askFor(vararg f: Pair<String, Int>) = org.json.JSONObject().put("files", org.json.JSONObject().apply { f.forEachIndexed { i, (n, z) -> put("f$i", org.json.JSONObject().put("name", n).put("size", z).put("type", "video/mp4").put("time", 1_700_000_000_000)) } }).toString().toByteArray()
+
+    @Test fun browserNeedsKeyOrCode() = web("TV", tmp.newFolder("alan")) { b, w ->
+        fun get(p: String) = httpCall("127.0.0.1", w.port.value, null, "GET", p).let { it.code to String(it.body) }
+        val k = key(w); assertTrue(get("/$k").second.contains(k)); assertEquals(404, get("/yanlis").first); assertFalse("kod sayfası anahtarı ele vermez", get("/").second.contains(k)); assertEquals(404, post(w, "/yanlis/sor", askFor("a" to 1)).code)
+        val good = w.code.value; val bad = if (good == "0000") "0001" else "0000"
+        assertEquals("code", org.json.JSONObject(String(post(w, "/kod", bad.toByteArray()).body)).getString("error"))
+        assertEquals(k, org.json.JSONObject(String(post(w, "/kod", good.toByteArray()).body)).getString("key"))
+        repeat(5) { post(w, "/kod", bad.toByteArray()) }; if (w.code.value == good) repeat(5) { post(w, "/kod", bad.toByteArray()) }
+        assertNotEquals("çok yanlış denemede kod değişir", good, w.code.value); assertNull(b.ask.value)
+    }
+    @Test fun browserSendsAfterYes() { val dst = tmp.newFolder("alan"); web("TV", dst) { b, w ->
+        val k = key(w); f(dst, "Köy evi.mp4", "eski".toByteArray())
+        val pool = java.util.concurrent.Executors.newCachedThreadPool()
+        // Yanıt gecikince arada boşluk gelir; JSON yine okunur.
+        val r = pool.submit<String> { String(post(w, "/$k/sor", askFor("Köy evi.mp4" to big.size, "../../gizli/ş.txt" to 1)).body) }
+        until { b.ask.value != null }; val q = b.ask.value!!; assertTrue(q.web); assertFalse(q.known); assertEquals(2, q.files.size); assertEquals(1, dst.walk().count { it.isFile })
+        Thread.sleep(6500); q.stay = true; b.reply(q, true); val raw = r.get(); assertTrue(raw.startsWith(" ")); val o = org.json.JSONObject(raw); val sid = o.getString("sessionId"); val t = o.getJSONObject("files")
+        assertEquals(403, post(w, "/$k/yukle?sessionId=$sid&fileId=f0&token=x", big).code)
+        assertEquals(200, post(w, "/$k/yukle?sessionId=$sid&fileId=f0&token=${t.getString("f0")}", big).code); assertEquals(200, post(w, "/$k/yukle?sessionId=$sid&fileId=f1&token=${t.getString("f1")}", "1".toByteArray()).code)
+        until { b.jobs.value.single().step == Step.DONE }; assertArrayEquals(big, File(dst, "Köy evi (1).mp4").readBytes()); assertEquals("eski", File(dst, "Köy evi.mp4").readText()); assertTrue(dst.walk().filter { it.isFile }.all { it.canonicalPath.startsWith(dst.canonicalPath) }); assertEquals(3, dst.walk().count { it.isFile })
+        // "Bu ekran kapanana kadar sorma" seçilmişti: ikinci istek sorulmadan açılır.
+        assertTrue(org.json.JSONObject(String(post(w, "/$k/sor", askFor("b.mp4" to 3)).body)).has("sessionId")); assertNull(b.ask.value)
+        b.cancel(b.jobs.value.first().id); until { b.jobs.value.none { it.step.live } }; assertEquals(Step.CANCELLED, b.jobs.value.first().step)
+    } }
+    @Test fun browserIsRefusedAndClosed() { val dst = tmp.newFolder("alan"); web("TV", dst) { b, w ->
+        val k = key(w); val pool = java.util.concurrent.Executors.newCachedThreadPool(); val r = pool.submit<String> { String(post(w, "/$k/sor", askFor("a.mp4" to 9)).body) }
+        until { b.ask.value != null }; b.reply(b.ask.value!!, false); assertEquals("rejected", org.json.JSONObject(r.get()).getString("error")); assertEquals(0, dst.list()!!.size); assertTrue(b.jobs.value.isEmpty())
+        val p = w.port.value; w.stop(); until { runCatching { httpCall("127.0.0.1", p, null, "GET", "/$k") }.isFailure }; w.start(); assertEquals("geri dönünce aynı karekod geçer", k, key(w)); assertEquals(200, httpCall("127.0.0.1", w.port.value, null, "GET", "/$k").code)
+    } }
+    @Test fun browserNames() { val n = com.armageddon.yonetici.ops.WebDrop.Companion::browserName; assertEquals("iPhone", n("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")); assertEquals("Windows", n("Mozilla/5.0 (Windows NT 10.0)")); assertNull(n("x")) }
+
     // ---- Resmî LocalSend ile (LOCALSEND=komutun yolu)
     private val cli = System.getenv("LOCALSEND").orEmpty()
     private fun run(vararg a: String, dest: File): Process = ProcessBuilder(cli, *a).directory(tmp.root).redirectErrorStream(true).redirectOutput(File("/tmp/ls/${dest.name}.log")).apply { environment()["XDG_CONFIG_HOME"] = File(tmp.root, "ls-${dest.name}").path }.start()

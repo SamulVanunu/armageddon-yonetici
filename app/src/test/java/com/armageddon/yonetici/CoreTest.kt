@@ -151,7 +151,7 @@ class CoreTest {
         val fs = object : RemoteFs {
             override fun list(path: String) = File(disk, path).listFiles()!!.map { RemoteItem(it.name, it.isDirectory, it.length(), 0) }
             override fun download(path: String, out: java.io.OutputStream) { File(disk, path).inputStream().use { it.copyTo(out) } }
-            override fun upload(path: String, input: java.io.InputStream) { File(disk, path).outputStream().use { input.copyTo(it) } }
+            override fun upload(path: String, input: java.io.InputStream, size: Long) { File(disk, path).outputStream().use { input.copyTo(it) } }
             override fun mkdir(path: String) { File(disk, path).mkdir() }
             override fun delete(path: String, isDir: Boolean) { File(disk, path).deleteRecursively() }
             override fun close() {}

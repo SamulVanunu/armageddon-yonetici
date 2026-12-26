@@ -1,5 +1,9 @@
 package com.armageddon.yonetici.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -75,13 +79,18 @@ fun MainBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, en
 }
 
 @Composable
-fun Box2(title: String, onClose: () -> Unit, ok: @Composable () -> Unit, cancel: Boolean = true, keep: Boolean = false, body: @Composable ColumnScope.() -> Unit) = AlertDialog(
-    onClose, ok, dismissButton = if (cancel) ({ TextBtn(stringResource(R.string.cancel), onClose) }) else null,
-    title = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }, text = { Column(Modifier.verticalScroll(rememberScrollState()), content = body) },
-    shape = RoundedCornerShape(22.dp), containerColor = ak.card, titleContentColor = ak.text, textContentColor = ak.dim,
-    // Doldurulan form, dışarı yanlışlıkla dokununca kapanmasın.
-    properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = !keep),
-)
+fun Box2(title: String, onClose: () -> Unit, ok: @Composable () -> Unit, cancel: Boolean = true, keep: Boolean = false, first: Boolean = keep, body: @Composable ColumnScope.() -> Unit) {
+    // Formdan aşağı inen odak "İptal"e değil önce asıl düğmeye gelsin; yanlış basınca yazılanlar gitmesin.
+    val okF = remember { FocusRequester() }
+    val down = if (first && LocalTv.current) Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Down) runCatching { okF.requestFocus() } } }.focusGroup() else Modifier
+    AlertDialog(
+        onClose, { Box(Modifier.focusRequester(okF)) { ok() } }, dismissButton = if (cancel) ({ TextBtn(stringResource(R.string.cancel), onClose) }) else null,
+        title = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }, text = { Column(down.verticalScroll(rememberScrollState()), content = body) },
+        shape = RoundedCornerShape(22.dp), containerColor = ak.card, titleContentColor = ak.text, textContentColor = ak.dim,
+        // Doldurulan form, dışarı yanlışlıkla dokununca kapanmasın.
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnClickOutside = !keep),
+    )
+}
 
 @Composable
 private fun NameDialog(title: String, initial: String, selectBase: Boolean, okText: String, dir: File?, onClose: () -> Unit, onOk: (String) -> Unit) {
@@ -98,8 +107,8 @@ private fun NameDialog(title: String, initial: String, selectBase: Boolean, okTe
     }
     val ok = name.isNotEmpty() && error == null
     val go = { if (ok) { onClose(); if (name != initial || dir == null) onOk(name) } }
-    Box2(title, onClose, { MainBtn(okText, go, enabled = ok) }) {
-        OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth().focusRequester(f), singleLine = true, isError = error != null, supportingText = error?.let { { Text(it, fontSize = 14.sp) } },
+    Box2(title, onClose, { MainBtn(okText, go, enabled = ok) }, first = true) {
+        OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth().tvEdit().focusRequester(f), singleLine = true, isError = error != null, supportingText = error?.let { { Text(it, fontSize = 14.sp) } },
             textStyle = TextStyle(ak.text, 17.sp), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { go() }))
     }
 }

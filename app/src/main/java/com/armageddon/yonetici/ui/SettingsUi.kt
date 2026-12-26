@@ -28,7 +28,7 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Password
@@ -144,7 +144,7 @@ fun SettingsScreen(vm: Vm) {
                 }
             }
             Group(stringResource(R.string.other)) {
-                SettingRow(Icons.Outlined.Lan, "FTP / SMB", onClick = { vm.open(Screen.Network) })
+                SettingRow(Icons.Outlined.Cloud, stringResource(R.string.network), sub = stringResource(R.string.network_sub), onClick = { vm.open(Screen.Network) })
                 if (vm.app.updater.allowed) {
                     SettingRow(Icons.Outlined.Notifications, stringResource(R.string.update_auto), sub = stringResource(R.string.update_auto_sub), onClick = { vm.prefs.update { it.copy(updates = !it.updates) }; vm.app.updater.schedule() }) { Toggle(s.updates) }
                     SettingRow(Icons.Outlined.SystemUpdate, stringResource(R.string.update_check), if (checking) "…" else "v" + BuildConfig.VERSION_NAME, onClick = { if (!checking) { checking = true; scope.launch { runCatching { withContext(Dispatchers.IO) { vm.app.updater.check() } }.onSuccess { if (it == null) vm.ops.say(latest) else vm.updateOpen = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; checking = false } } })
@@ -156,7 +156,7 @@ fun SettingsScreen(vm: Vm) {
 }
 
 /** Fikirleriyle katkıda bulunanlar. Ad, kişi istediği hâliyle ve izniyle yazılır. */
-val THANKS = listOf<String>()
+val THANKS = listOf("@umutavcilar")
 
 @Composable
 fun AboutScreen(vm: Vm) = Box(Modifier.fillMaxSize()) {

@@ -237,6 +237,30 @@ class ScreensTest {
         assertTrue(com.armageddon.yonetici.data.Release.newer("1.10.0", "1.9.9")); assertFalse(com.armageddon.yonetici.data.Release.newer("1.3.0", "1.3.0")); assertNull(com.armageddon.yonetici.data.Release.github(o.put("draft", true)))
     }
 
+    @Test fun aboutThanks() { show { AboutScreen(vm) }; shot("77_tesekkur"); rule.onNodeWithText("Fikirleriyle katkıda bulunanlar").assertExists(); rule.onNodeWithText("@umutavcilar").assertExists() }
+    /** Sürüm notu uygulamadaki güncelleme penceresinde iki dilde de okunabilmeli. */
+    @Test fun notesOfThisVersion() { val f = File("../surumler/${BuildConfig.VERSION_NAME}.md"); if (!f.exists()) return; val r = com.armageddon.yonetici.data.Release("x", "", 0, "", f.readText()); assertTrue(r.notes(true).size >= 4); assertEquals(r.notes(true).size, r.notes(false).size); assertTrue(r.notes(true).any { "Silerken sor" in it }) }
+
+    // --- Tarayıcıdan al ---
+    private val dropJob get() = com.armageddon.yonetici.ops.Job(9, true, "iPhone", 2, 640_000_000, com.armageddon.yonetici.ops.Step.RUNNING, "IMG_0412.MOV", 1, 320_000_000, 24_500_000)
+    @Test fun drop() { show { NearDropContent("http://192.168.1.20:8080/ab12cd34ef", "192.168.1.20:8080", "4821", false, "Dahili Hafıza › Download", emptyList(), NearActions()) }; shot("72_tarayicidan_al") }
+    @Test fun dropBusy() { show { NearDropContent("http://192.168.1.20:8080/ab12cd34ef", "192.168.1.20:8080", "4821", false, "Dahili Hafıza › Download", listOf(dropJob), NearActions()) }; rule.onNodeWithText("iPhone cihazından").assertExists(); shot("72_tarayicidan_geliyor") }
+    @Test @Config(fontScale = 1.5f, qualifiers = "tr-w360dp-h740dp-xhdpi") fun dropBigText() { show { NearDropContent("http://192.168.100.200:8080/ab12cd34ef", "192.168.100.200:8080", "4821", false, "Dahili Hafıza › Download", emptyList(), NearActions()) }; shot("72_tarayicidan_buyuk_yazi") }
+    @Test @Config(qualifiers = TVQ) fun dropTv() { tv { TvFrame(vm.apply { tvGo(Tab.HOME, Screen.NearDrop) }) { NearDropContent("http://192.168.1.34:8080/ab12cd34ef", "192.168.1.34:8080", "4821", false, "Dahili Hafıza › Download", emptyList(), NearActions()) } }; rule.waitForIdle(); shot("73_tarayicidan_tv") }
+    @Test fun webAskCanStay() { var r: Pair<Boolean, Boolean>? = null; show { AskBox(com.armageddon.yonetici.ops.Ask(com.armageddon.yonetici.ops.Peer("", "iPhone", "", "mobile", "x", 0, false), false, askOf().files, null, true), "Dahili Hafıza › Download") { a, b -> r = a to b } }; rule.onNodeWithText("Bu ekran kapanana kadar sorma").performClick(); shot("74_iphone_onay"); rule.onNodeWithText("Kabul et").performClick(); assertEquals(true to true, r) }
+
+    // --- Bulut ---
+    private fun account(p: com.armageddon.yonetici.data.Protocol, n: String, u: String, h: String = "") = com.armageddon.yonetici.data.Server(name = n, protocol = p, host = h, port = p.port, path = "/", user = u, password = "x")
+    private val accounts get() = run { listOf(account(com.armageddon.yonetici.data.Protocol.GDRIVE, "Google Drive", "ayse.yilmaz@example.com"), account(com.armageddon.yonetici.data.Protocol.WEBDAV, "Yandex Disk", "ayse.yilmaz", "https://webdav.yandex.com"), account(com.armageddon.yonetici.data.Protocol.SMB, "Ev bilgisayarı", "ayse", "192.168.1.12")) }
+    private val offers get() = com.armageddon.yonetici.data.Protocol.entries.filter { it.cloud && it != com.armageddon.yonetici.data.Protocol.WEBDAV }
+    @Test fun cloudAccounts() { var o: com.armageddon.yonetici.data.Server? = null; show { NetworkContent(accounts, 0, {}, {}, { o = it }, {}, {}, {}) }; shot("80_bulut"); rule.onNodeWithText("ayse.yilmaz@example.com").performClick(); assertEquals("Google Drive", o!!.name) }
+    @Test fun cloudUpload() { show { NetworkContent(accounts, 3, {}, {}, {}, {}, {}, {}) }; rule.onNodeWithText("3 öğe yüklenecek. Hesabı seç.").assertExists(); shot("80_bulut_yukle") }
+    @Test fun cloudEmpty() { show { NetworkContent(emptyList(), 0, {}, {}, {}, {}, {}, {}) }; shot("80_bulut_bos") }
+    @Test fun cloudAdd() { var p: com.armageddon.yonetici.data.Protocol? = null; show { AddBox(offers, {}, { p = it }, {}, {}) }; shot("81_bulut_ekle"); rule.onNodeWithText("Dropbox").performClick(); assertEquals(com.armageddon.yonetici.data.Protocol.DROPBOX, p) }
+    @Test @Config(fontScale = 1.5f, qualifiers = "tr-w360dp-h740dp-xhdpi") fun cloudAddBig() { show { AddBox(offers, {}, {}, {}, {}) }; shot("81_bulut_ekle_buyuk") }
+    @Test @Config(qualifiers = TVQ) fun cloudTv() { tv { TvFrame(vm.apply { tvGo(Tab.HOME, Screen.Network) }) { NetworkContent(accounts, 0, {}, {}, {}, {}, {}, {}) } }; rule.waitForIdle(); shot("83_bulut_tv") }
+    @Test @Config(qualifiers = TVQ) fun cloudCodeTv() { tv { LoginBox(com.armageddon.yonetici.data.Clouds.State.Code("https://www.microsoft.com/link", "HX4K9QWL")) {} }; shot("84_kod_tv") }
+
     // --- Silme ---
     @Test fun deletingAsksWhenWanted() {
         start(); val f = File(root, "Download/sil.txt").apply { parentFile!!.mkdirs(); writeText("x") }; val g = File(root, "Download/kalici.txt").apply { writeText("x") }

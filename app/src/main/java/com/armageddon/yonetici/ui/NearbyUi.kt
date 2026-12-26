@@ -108,7 +108,7 @@ class NearState(
     val peers: List<Peer>, val jobs: List<Job>, val items: List<Outgoing>, val name: String, val place: String, val always: Boolean, val address: String?, val searching: Boolean = false,
 )
 class NearActions(
-    val send: (Peer) -> Unit = {}, val pick: (() -> Unit)? = null, val qr: () -> Unit = {}, val address: () -> Unit = {}, val rename: () -> Unit = {}, val place: () -> Unit = {}, val always: () -> Unit = {},
+    val web: (() -> Unit)? = null, val send: (Peer) -> Unit = {}, val pick: (() -> Unit)? = null, val qr: () -> Unit = {}, val address: () -> Unit = {}, val rename: () -> Unit = {}, val place: () -> Unit = {}, val always: () -> Unit = {},
     val cancel: (Job) -> Unit = {}, val show: (Job) -> Unit = {}, val drop: (Job) -> Unit = {}, val back: () -> Unit = {},
 )
 
@@ -141,7 +141,7 @@ fun NearbyScreen(vm: Vm) {
 
     NearbyContent(
         NearState(peers, jobs, vm.outgoing, s.nearName.ifEmpty { AppHost.defaultName(c) }, vm.placeName(AppHost(vm.app).dest().path), s.nearAlways, address?.let { if (port == com.armageddon.yonetici.ops.Nearby.PORT || port == 0) it else "$it:$port" }, port != 0),
-        NearActions({ send(it, null) }, if (tv) null else ({ runCatching { pick.launch("*/*") } }), { vm.open(Screen.NearLink) }, { typing = true }, { naming = true },
+        NearActions({ vm.open(Screen.NearDrop) }, { send(it, null) }, if (tv) null else ({ runCatching { pick.launch("*/*") } }), { vm.open(Screen.NearLink) }, { typing = true }, { naming = true },
             { vm.choosePlace(R.string.save_place, R.string.near_save_here, "Download", AppHost(vm.app).dest().path) { p -> vm.prefs.update { it.copy(nearDir = p) }; if (vm.screen != Screen.Nearby) vm.open(Screen.Nearby) } },
             { vm.prefs.update { it.copy(nearAlways = !it.nearAlways) }; if (vm.prefs.value.nearAlways) NearbyService.start(vm.app) },
             { n.cancel(it.id) }, { j -> j.paths.firstOrNull()?.let { p -> File(p).parent?.let { vm.openFolder(it) } } }, { n.forget(it.id) }) { vm.back() },
@@ -205,6 +205,7 @@ private fun LazyListScope.devices(s: NearState, a: NearActions, tv: Boolean) {
         }
     }
     item(key = "adres") { Line(Icons.Outlined.Keyboard, stringResource(R.string.type_address), stringResource(R.string.near_address_sub)) { a.address() } }
+    if (s.items.isEmpty() && a.web != null) item(key = "tarayici") { Line(Icons.Rounded.QrCode2, stringResource(R.string.drop), stringResource(R.string.drop_sub), tint = ak.blueText) { a.web.invoke() } }
 }
 private fun LazyListScope.me(s: NearState, a: NearActions, tv: Boolean) {
     item(key = "ben") {
@@ -258,7 +259,7 @@ fun OneField(title: String, hint: String, initial: String, type: KeyboardType, o
     val ok = v.isNotBlank(); val go = { if (ok) onOk(v.trim()) }
     Box2(title, onClose, { MainBtn(stringResource(R.string.ok), go, enabled = ok) }, keep = true) {
         Text(hint, Modifier.padding(bottom = 10.dp), fontSize = 15.sp, lineHeight = 21.sp)
-        OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth().focusRequester(f), singleLine = true, textStyle = TextStyle(ak.text, 17.sp), shape = RoundedCornerShape(14.dp),
+        OutlinedTextField(v, { v = it }, Modifier.fillMaxWidth().tvEdit().focusRequester(f), singleLine = true, textStyle = TextStyle(ak.text, 17.sp), shape = RoundedCornerShape(14.dp),
             keyboardOptions = KeyboardOptions(keyboardType = type, imeAction = ImeAction.Done, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onDone = { go() }))
     }
 }
@@ -278,13 +279,67 @@ fun NearLinkContent(url: String?, count: Int, total: Long, taken: Int, onBack: (
     TopBar(stringResource(R.string.near_qr), onBack)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (url == null) { Text(stringResource(R.string.no_wifi), color = ak.dim, fontSize = 16.sp); return@Column }
-        val m = remember(url) { Qr.make(url) }; val label = stringResource(R.string.near_qr)
-        Canvas(Modifier.size(if (LocalTv.current) 230.dp else 264.dp).clip(RoundedCornerShape(20.dp)).background(Color.White).padding(20.dp).semantics { contentDescription = label }) {
-            val u = size.width / m.size; m.forEachIndexed { y, r -> r.forEachIndexed { x, on -> if (on) drawRect(Color.Black, Offset(x * u, y * u), Size(u + .6f, u + .6f)) } }
-        }
+        QrBox(url, if (LocalTv.current) 230.dp else 264.dp)
         SelectionContainer { Text(url, Modifier.padding(top = 20.dp), color = ak.blueText, fontSize = 17.sp, fontWeight = FontWeight.Medium) }
         Text(pluralStringResource(R.plurals.files_n, count, count) + ", " + size(total) + if (taken > 0) " • " + pluralStringResource(R.plurals.near_taken, taken, taken) else "", Modifier.padding(top = 8.dp), color = ak.text, fontSize = 15.sp)
         Text(stringResource(R.string.near_qr_text), Modifier.padding(top = 22.dp).width(420.dp), color = ak.dim, fontSize = 15.sp, lineHeight = 22.sp)
+    }
+}
+
+@Composable
+internal fun QrBox(url: String, side: androidx.compose.ui.unit.Dp) {
+    val m = remember(url) { Qr.make(url) }; val label = stringResource(R.string.near_qr)
+    Canvas(Modifier.size(side).clip(RoundedCornerShape(20.dp)).background(Color.White).padding(20.dp).semantics { contentDescription = label }) {
+        val u = size.width / m.size; m.forEachIndexed { y, r -> r.forEachIndexed { x, on -> if (on) drawRect(Color.Black, Offset(x * u, y * u), Size(u + .6f, u + .6f)) } }
+    }
+}
+
+/** iPhone ya da bilgisayar, uygulama kurmadan tarayıcıdan dosya yollar. Yalnız bu ekran görünürken çalışır. */
+@Composable
+fun NearDropScreen(vm: Vm) {
+    val c = LocalContext.current; val view = LocalView.current; val owner = LocalLifecycleOwner.current; val n = vm.app.nearby
+    val web = remember { com.armageddon.yonetici.ops.WebDrop(n, vm.prefs.value.nearName.ifEmpty { AppHost.defaultName(c) }) }
+    DisposableEffect(owner) {
+        val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) Thread { runCatching { web.start() }.onFailure { vm.ops.say(vm.ops.errorText(it)) } }.start() else if (e == Lifecycle.Event.ON_STOP) Thread { web.stop() }.start() }
+        owner.lifecycle.addObserver(o); view.keepScreenOn = true
+        onDispose { owner.lifecycle.removeObserver(o); view.keepScreenOn = false; Thread { web.stop() }.start() }
+    }
+    val port by web.port.collectAsState(); val code by web.code.collectAsState(); val jobs by n.jobs.collectAsState()
+    val ip by produceState<String?>("") { while (true) { value = withContext(Dispatchers.IO) { lanInterfaces().firstOrNull()?.second?.hostAddress }; delay(4000) } }
+    val on = ip.orEmpty().isNotEmpty() && port != 0
+    NearDropContent(if (on) web.url(ip!!) else null, if (on) web.address(ip!!) else "", code, ip == null, vm.placeName(AppHost(vm.app).dest().path), jobs.filter { it.incoming },
+        NearActions(cancel = { n.cancel(it.id) }, show = { j -> j.paths.firstOrNull()?.let { p -> File(p).parent?.let { vm.openFolder(it) } } }, drop = { n.forget(it.id) }) { vm.back() })
+}
+@Composable
+fun NearDropContent(url: String?, address: String, code: String, noWifi: Boolean, place: String, jobs: List<Job>, a: NearActions) {
+    val tv = LocalTv.current
+    val words: @Composable (Modifier) -> Unit = { m ->
+        Column(m) {
+            Text(stringResource(R.string.drop_how), color = ak.text, fontSize = if (tv) 20.sp else 17.sp, lineHeight = if (tv) 28.sp else 24.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.drop_or), Modifier.padding(top = 20.dp), color = ak.dim, fontSize = 15.sp, lineHeight = 21.sp)
+            Text(address, Modifier.padding(top = 4.dp), color = ak.blueText, fontSize = if (tv) 28.sp else 23.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.drop_code), Modifier.padding(end = 12.dp), color = ak.dim, fontSize = 15.sp)
+                Text(code, color = ak.text, fontSize = if (tv) 28.sp else 23.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 4.sp)
+            }
+            Text(stringResource(R.string.drop_note, place), Modifier.padding(top = 18.dp), color = ak.dim, fontSize = 14.sp, lineHeight = 20.sp)
+        }
+    }
+    val body: @Composable () -> Unit = {
+        if (url == null) Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) { if (!noWifi) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(20.dp), strokeWidth = 2.dp); Text(stringResource(if (noWifi) R.string.no_wifi else R.string.drop_opening), color = ak.dim, fontSize = 16.sp) }
+        else if (tv) Row(Modifier.fillMaxWidth().tvStop().padding(start = 24.dp, end = 36.dp, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(36.dp)) { QrBox(url, 270.dp); words(Modifier.weight(1f)) }
+        else Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) { QrBox(url, 264.dp); words(Modifier.padding(top = 24.dp).fillMaxWidth()) }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBar(stringResource(R.string.drop), if (tv) null else a.back)
+        val list = rememberLazyListState(); val live = jobs.count { it.step.live }
+        LaunchedEffect(live) { if (live > 0) list.animateScrollToItem(0) }
+        LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 60.dp)) {
+            items(jobs.filter { it.step.live }, key = { "c${it.id}" }) { JobRow(it, a) }
+            item(key = "karekod") { body() }
+            val old = jobs.filter { !it.step.live }
+            if (old.isNotEmpty()) { item { SectionTitle(stringResource(R.string.near_jobs)) }; items(old, key = { it.id }) { JobRow(it, a) } }
+        }
     }
 }
 
@@ -295,7 +350,8 @@ fun NearbyAsk(vm: Vm, onNotify: () -> Unit) {
     LaunchedEffect(s.nearAlways) { if (s.nearAlways) onNotify() }
     val a = ask ?: return
     AskBox(a, vm.placeName(AppHost(vm.app).dest().path)) { yes, always ->
-        if (yes && always) vm.prefs.update { p -> p.copy(trusted = p.trusted.filter { !it.startsWith(a.peer.id) } + "${a.peer.id}|${a.peer.name}") }
+        if (a.web) a.stay = yes && always
+        else if (yes && always) vm.prefs.update { p -> p.copy(trusted = p.trusted.filter { !it.startsWith(a.peer.id) } + "${a.peer.id}|${a.peer.name}") }
         n.reply(a, yes)
     }
 }
@@ -319,7 +375,7 @@ fun AskBox(a: Ask, place: String, onAnswer: (Boolean, Boolean) -> Unit) {
                 if (a.files.size > 4) Text(pluralStringResource(R.plurals.near_more, a.files.size - 4, a.files.size - 4), Modifier.padding(vertical = 4.dp), fontSize = 15.sp)
                 Text(stringResource(R.string.near_total, size(a.total), place), Modifier.padding(top = 10.dp), fontSize = 14.sp, lineHeight = 20.sp)
                 // Yalnız kimliği doğrulanabilen cihaza kalıcı izin verilebilir.
-                if (a.known) Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { always = !always }.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(always, null, Modifier.padding(horizontal = 10.dp)); Text(stringResource(R.string.near_trust), color = ak.text, fontSize = 15.sp, lineHeight = 20.sp) }
+                if (a.known || a.web) Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { always = !always }.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) { Checkbox(always, null, Modifier.padding(horizontal = 10.dp)); Text(stringResource(if (a.web) R.string.drop_stay else R.string.near_trust), color = ak.text, fontSize = 15.sp, lineHeight = 20.sp) }
             }
         },
     )

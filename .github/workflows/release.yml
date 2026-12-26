@@ -56,6 +56,9 @@ jobs:
           fi
 
       - name: Derle ve imzala
+        env:
+          # Yalnız Box kullanılacaksa gerekir; yoksa boş kalır ve Box uygulamada görünmez.
+          BOX_SECRET: ${{ secrets.BOX_SECRET }}
         run: |
           chmod +x ./gradlew
           # Kütüphane sunucusu anlık yanıt vermezse yayın düşmesin: üç kez denenir.

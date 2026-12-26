@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" tools:ignore="ScopedStorage" />
-    <!-- Kullanıcının eklediği FTP/SMB sunucuları, aynı Wi-Fi'da dosya gönderme ve yeni sürüm denetimi için -->
+    <!-- Kullanıcının eklediği bulut hesapları ve FTP/SMB sunucuları, aynı Wi-Fi'da dosya gönderme ve yeni sürüm denetimi için -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Dokunulan APK dosyasını Android'in kendi kurulum ekranına göndermek için -->
@@ -51,6 +51,7 @@
         android:requestLegacyExternalStorage="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.Armageddon"
+        android:networkSecurityConfig="@xml/network"
         tools:targetApi="36">
 
         <activity
@@ -62,6 +63,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Bulut girişi tarayıcıda bitince buraya dönülür; yalnız bizim başlattığımız giriş kabul edilir -->
+        <activity android:name=".CloudReturn" android:exported="true" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.armageddon.yonetici" android:host="bulut" />
             </intent-filter>
         </activity>
 

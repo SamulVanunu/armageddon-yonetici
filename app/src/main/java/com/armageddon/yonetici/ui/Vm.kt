@@ -66,6 +66,7 @@ sealed interface Screen {
     data class Arc(val path: String) : Screen
     data object Nearby : Screen
     data object NearLink : Screen
+    data object NearDrop : Screen
     data object Analysis : Screen
     data object Apps : Screen
 }
@@ -229,7 +230,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
         if (selecting) return clearSelection()
         if (pickingApps && screen == Screen.Apps) { pickingApps = false; pickedApps.clear(); return }
         if (screen == Screen.Nearby) outgoing = emptyList()
-        if (screen is Screen.Arc) viewModelScope.launch(Dispatchers.IO) { app.peekDir.deleteRecursively() }
+        if (screen is Screen.Arc || screen is Screen.Remote) viewModelScope.launch(Dispatchers.IO) { app.peekDir.deleteRecursively() }
         if (screen == Screen.Browser) {
             val t = tabs.getOrNull(tabIndex)
             if (t != null && t.history.isNotEmpty()) { t.path = t.history.removeAt(t.history.lastIndex); return }
@@ -271,6 +272,26 @@ class Vm(application: Application) : AndroidViewModel(application) {
         clip = Clip(files(items), cut)
         clearSelection()
         if (screen != Screen.Browser && screen !is Screen.Remote) openFolder(internalRoot)
+    }
+
+    /** Dosyalar kopyalanmış sayılır, hesap ve klasör seçilince oraya yüklenir. */
+    fun toCloud(items: List<FileItem>) { clip = Clip(files(items), false); clearSelection(); open(Screen.Network) }
+
+    /** Buluttaki dosyayı geçici olarak indirip gösterir. Büyük dosya önce telefona indirilmelidir. */
+    fun peekRemote(s: Server, path: String, item: com.armageddon.yonetici.data.RemoteItem) {
+        if (com.armageddon.yonetici.data.kindOf(item.name) !in listOf(Kind.IMAGE, Kind.VIDEO, Kind.AUDIO, Kind.PDF, Kind.TEXT) || item.size > 300_000_000) return say(if (item.size > 300_000_000) R.string.peek_big else R.string.peek_download)
+        ops.run(R.string.op_opening, { f: File -> showPeek(f); null }) { p ->
+            val dir = File(app.peekDir, Integer.toHexString((s.id + path).hashCode())).apply { deleteRecursively(); mkdirs() }
+            app.clouds.open(s).use { com.armageddon.yonetici.data.RemoteOps.download(it, path.substringBeforeLast('/').ifEmpty { "/" }, listOf(item), dir, p) }
+            p.touched.clear(); dir.listFiles()!!.first()
+        }
+    }
+    private fun showPeek(f: File) = when (com.armageddon.yonetici.data.kindOf(f.name)) {
+        Kind.IMAGE -> open(Screen.Images(listOf(f.path), 0, true))
+        Kind.VIDEO, Kind.AUDIO -> open(Screen.Player(listOf(f.path), 0, true))
+        Kind.PDF -> open(Screen.Pdf(f.path, true))
+        Kind.TEXT -> open(Screen.Text(f.path, true))
+        else -> say(R.string.peek_unsupported)
     }
 
     fun paste(dest: String) {
@@ -354,13 +375,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
     /** Arşivdeki dosyayı çıkarmadan gösterir. */
     fun peek(archive: String, entry: String, needPassword: () -> Unit) {
         ops.run(R.string.op_opening, { f: File ->
-            when (com.armageddon.yonetici.data.kindOf(f.name)) {
-                Kind.IMAGE -> open(Screen.Images(listOf(f.path), 0, true))
-                Kind.VIDEO, Kind.AUDIO -> open(Screen.Player(listOf(f.path), 0, true))
-                Kind.PDF -> open(Screen.Pdf(f.path, true))
-                Kind.TEXT -> open(Screen.Text(f.path, true))
-                else -> say(R.string.peek_unsupported)
-            }
+            showPeek(f)
             null
         }, { e -> if (e is WrongPassword || e is PasswordNeeded) { needPassword(); true } else false }) { p ->
             Archives.peek(File(archive), archivePasswords[archive], entry, app.peekDir, p)

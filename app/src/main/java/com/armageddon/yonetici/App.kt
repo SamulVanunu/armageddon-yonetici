@@ -29,6 +29,7 @@ class App : Application(), SingletonImageLoader.Factory {
     val prefs by lazy { Prefs(this) }
     val vault by lazy { Vault(this) }
     val servers by lazy { ServerStore(this, vault) }
+    val clouds by lazy { com.armageddon.yonetici.data.Clouds(this, servers) }
     val media by lazy { MediaIndex(this) }
     val ops by lazy { Ops(this) }
     val watch by lazy { Watch(this) }

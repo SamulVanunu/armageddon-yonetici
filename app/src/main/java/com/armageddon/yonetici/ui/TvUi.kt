@@ -45,7 +45,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MobileScreenShare
 import androidx.compose.material.icons.outlined.Settings
@@ -119,7 +119,7 @@ private val rail = listOf(
     RailItem(R.string.files, Icons.Outlined.Folder) { it.tvGo(Tab.HOME); it.openFolder(it.internalRoot) },
     RailItem(R.string.videos, Icons.Outlined.SmartDisplay) { it.tvGo(Tab.HOME, Screen.Files(Category.VIDEOS)) },
     RailItem(R.string.install_apk, Icons.Outlined.Android) { it.tvGo(Tab.HOME, Screen.Files(Category.APK)) },
-    RailItem(R.string.network, Icons.Outlined.Lan) { it.tvGo(Tab.HOME, Screen.Network) },
+    RailItem(R.string.network_short, Icons.Outlined.Cloud) { it.tvGo(Tab.HOME, Screen.Network) },
     RailItem(R.string.near_short, Icons.Outlined.MobileScreenShare) { it.outgoing = emptyList(); it.tvGo(Tab.HOME, Screen.Nearby) },
     RailItem(R.string.tab_vault, Icons.Outlined.Lock) { it.tvGo(Tab.VAULT) },
     RailItem(R.string.tab_settings, Icons.Outlined.Settings) { it.tvGo(Tab.SETTINGS) },

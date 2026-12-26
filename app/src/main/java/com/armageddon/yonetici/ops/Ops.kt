@@ -87,10 +87,19 @@ class Ops(private val app: App) {
         is WrongPassword, is PasswordNeeded -> app.loc.getString(R.string.err_archive_password)
         is NotInstallable -> app.loc.getString(R.string.install_unreadable)
         is NotOurs -> app.loc.getString(R.string.update_not_ours)
+        is com.armageddon.yonetici.data.CloudFull -> app.loc.getString(R.string.err_cloud_full)
+        is com.armageddon.yonetici.data.Reconnect -> app.loc.getString(R.string.err_reconnect)
+        is com.armageddon.yonetici.data.GoogleTrouble -> app.loc.getString(R.string.err_google) + " (${e.code})"
+        is java.io.FileNotFoundException -> app.loc.getString(R.string.err_gone)
         is AuthException -> app.loc.getString(R.string.err_auth)
         is FileAlreadyExistsException -> app.loc.getString(R.string.err_exists)
         is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException -> app.loc.getString(R.string.err_connect)
-        is javax.net.ssl.SSLException -> app.loc.getString(R.string.err_cert)
+        is javax.net.ssl.SSLException -> {
+            // Sertifika sorunu ile "karşıda https yok" ayrı şeyler, çözümleri de ayrı.
+            val cert = e is javax.net.ssl.SSLPeerUnverifiedException || generateSequence<Throwable>(e) { it.cause }.take(8)
+                .any { it is java.security.cert.CertificateException || it is java.security.cert.CertPathValidatorException }
+            app.loc.getString(if (cert) R.string.err_cert else R.string.err_tls)
+        }
         else -> app.loc.getString(R.string.err_generic, (e.message ?: e.javaClass.simpleName).take(120))
     }
 }

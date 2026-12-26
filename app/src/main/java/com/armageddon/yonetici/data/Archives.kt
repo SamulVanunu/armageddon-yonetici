@@ -27,8 +27,9 @@ object Archives {
     private val exts = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "cbz", "cbr", "jar")
     fun canOpen(name: String) = extOf(name) in exts
 
-    /** Parolası bilinse de açılamayan tür (RAR). */
-    fun noKey(f: File) = extOf(f.name) !in setOf("zip", "cbz", "jar", "7z")
+    private fun isRar(f: File) = extOf(f.name) in setOf("rar", "cbr")
+    /** Parola kullanmayan tür (TAR ve benzerleri). */
+    fun noKey(f: File) = !isRar(f) && extOf(f.name) !in setOf("zip", "cbz", "jar", "7z")
 
     private fun clean(p: String) = p.replace('\\', '/').split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
 
@@ -39,7 +40,7 @@ object Archives {
             val locked = try { z.entries.firstOrNull { it.hasStream() && it.size > 0 }?.let { z.getInputStream(it).use { s -> s.read() } }; false } catch (e: PasswordRequiredException) { true } catch (e: IOException) { password != null }
             ArcListing(l.filter { it.path.isNotEmpty() }, locked)
         }
-        else -> { val out = ArrayList<ArcEntry>(); var enc = false; native(f, { e, locked -> out += e; enc = enc || locked; false }, { _, _ -> }); ArcListing(out, enc) }
+        else -> { val out = ArrayList<ArcEntry>(); var enc = false; native(f, password, false, { e, locked -> out += e; enc = enc || locked; false }, { _, _ -> }); ArcListing(out, enc || (isRar(f) && !password.isNullOrEmpty())) }
     }
 
     /** İstenen dosyaları arşivdeki sırayla okur. */
@@ -59,7 +60,7 @@ object Archives {
                     if (!e.isDir && wanted(e)) z.getInputStream(h).use { sink(e, it) }
                 }
             }
-            else -> native(f, { e, locked -> val w = !e.isDir && wanted(e); if (w && locked) throw LockedRar(); w }, sink)
+            else -> native(f, password, true, { e, locked -> val w = !e.isDir && wanted(e); if (w && locked) throw if (isRar(f) && password.isNullOrEmpty()) PasswordNeeded() else LockedRar(); w }, sink)
         }
     }
 
@@ -91,26 +92,49 @@ object Archives {
 
     private class SinkFailed(val real: IOException) : IOException(real)
 
-    private fun native(f: File, wanted: (ArcEntry, Boolean) -> Boolean, sink: (ArcEntry, InputStream) -> Unit) {
+    private fun native(f: File, password: String?, exact: Boolean, wanted: (ArcEntry, Boolean) -> Boolean, sink: (ArcEntry, InputStream) -> Unit) {
         val single = extOf(f.name) in setOf("gz", "bz2", "xz") && extOf(f.nameWithoutExtension) != "tar"
-        val a = Archive.readNew()
+        // Şifreli RAR okunurken çözülür; libarchive onu şifresiz görür.
+        val key = if (isRar(f) && !password.isNullOrEmpty()) RarKey.open(f, password, exact) else null
+        val a = Archive.readNew(); var nth = -1
         try {
             Archive.setCharset(a, "UTF-8".toByteArray())
             Archive.readSupportFilterAll(a)
             if (single) Archive.readSupportFormatRaw(a) else Archive.readSupportFormatAll(a)
-            Archive.readOpenFileName(a, f.path.toByteArray(), 64 * 1024)
+            if (key == null) Archive.readOpenFileName(a, f.path.toByteArray(), 64 * 1024)
+            else {
+                var pos = 0L; val buf = ByteBuffer.allocateDirect(64 * 1024)
+                fun <T> guard(b: () -> T): T = try { b() } catch (e: IOException) { throw me.zhanghai.android.libarchive.ArchiveException(Archive.ERRNO_FATAL, e.message) }
+                Archive.readSetReadCallback<Any?>(a) { _, _ -> guard { val b = key.read(pos, buf.capacity()); pos += b.size; buf.clear(); buf.put(b); buf.flip(); if (b.isEmpty()) null else buf } }
+                Archive.readSetSkipCallback<Any?>(a) { _, _, n -> val m = minOf(n, key.length - pos).coerceAtLeast(0); pos += m; m }
+                Archive.readSetCallbackData<Any?>(a, null); Archive.readOpen1(a)
+            }
             while (true) {
                 val h = try { Archive.readNextHeader(a) } catch (e: me.zhanghai.android.libarchive.ArchiveException) {
-                    if (Archive.readHasEncryptedEntries(a) > 0 || e.message.orEmpty().contains("ncrypt")) throw LockedRar()
+                    if (Archive.readHasEncryptedEntries(a) > 0 || e.message.orEmpty().contains("ncrypt")) throw if (isRar(f) && key == null) PasswordNeeded() else LockedRar()
                     throw e
                 }
                 if (h == 0L) break
+                nth++
                 val name = if (single) f.nameWithoutExtension else ArchiveEntry.pathnameUtf8(h) ?: ArchiveEntry.pathname(h)?.let { String(it) } ?: continue
                 val dir = ArchiveEntry.filetype(h) == 0x4000
                 val e = ArcEntry(clean(name), dir, if (ArchiveEntry.sizeIsSet(h)) ArchiveEntry.size(h) else 0, ArchiveEntry.mtime(h) * 1000)
-                if (e.path.isNotEmpty() && wanted(e, ArchiveEntry.isEncrypted(h))) sink(e, Data(a))
+                if (e.path.isNotEmpty() && wanted(e, ArchiveEntry.isEncrypted(h))) {
+                    val sum = key?.sums?.getOrNull(nth); val i = Data(a)
+                    try { sink(e, if (sum == null) i else Checked(i, sum)) }
+                    // Eski RAR yanlış parolayı bildirmez; çözülen veri bozuk çıkar.
+                    catch (x: me.zhanghai.android.libarchive.ArchiveException) { throw if (key != null) WrongPassword() else x }
+                }
             }
-        } finally { Archive.free(a) }
+        } finally { Archive.free(a); key?.close() }
+    }
+
+    /** Sona gelince içeriğin özetini doğrular. */
+    private class Checked(private val i: InputStream, private val sum: RarKey.Sum) : InputStream() {
+        private val crc = java.util.zip.CRC32(); private var ended = false
+        private fun end() { if (!ended) { ended = true; if (!RarKey.matches(sum, crc.value.toInt())) throw IOException("rar crc") } }
+        override fun read(): Int { val b = ByteArray(1); return if (read(b, 0, 1) < 0) -1 else b[0].toInt() and 0xff }
+        override fun read(b: ByteArray, off: Int, len: Int): Int { val n = i.read(b, off, len); if (n > 0) crc.update(b, off, n) else if (n < 0) end(); return n }
     }
 
     private class Data(private val a: Long) : InputStream() {

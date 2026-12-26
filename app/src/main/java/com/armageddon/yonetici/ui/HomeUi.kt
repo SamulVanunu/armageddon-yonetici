@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
@@ -92,7 +92,7 @@ val allShortcuts = quick + listOf(
     Shortcut(R.string.recent, Icons.Rounded.History, Color(0xFF3692FF)) { it.open(Screen.Files(Category.RECENT)) },
     Shortcut(R.string.favorites, Icons.Rounded.Star, Color(0xFFF2A73B)) { it.open(Screen.Favorites) },
     Shortcut(R.string.large_files, Icons.Rounded.DataUsage, Color(0xFFF2703B)) { it.open(Screen.Files(Category.LARGE)) },
-    Shortcut(R.string.network, Icons.Rounded.Lan, Color(0xFF16A9E8)) { it.open(Screen.Network) },
+    Shortcut(R.string.network, Icons.Rounded.Cloud, Color(0xFF16A9E8)) { it.open(Screen.Network) },
     Shortcut(R.string.trash, Icons.Rounded.Delete, Color(0xFF7D8BA6)) { it.open(Screen.TrashBin) },
 )
 

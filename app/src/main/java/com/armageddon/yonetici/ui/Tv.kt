@@ -32,6 +32,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -98,6 +100,17 @@ fun Modifier.tvScroll(state: ScrollableState, step: Float = 420f) = composed {
         val can = if (d > 0) state.canScrollForward else state.canScrollBackward
         if (d == 0f || !can) false else { if (it.type == KeyEventType.KeyDown) scope.launch { state.animateScrollBy(d) }; true }
     }.focusable()
+}
+
+/** Tek satırlık yazı kutusu yukarı ve aşağı tuşlarını yutmasın; kumandayla sonraki kutuya geçilsin. */
+fun Modifier.tvEdit() = composed {
+    if (!LocalTv.current) return@composed this
+    val focus = LocalFocusManager.current
+    onPreviewKeyEvent {
+        val d = when (it.key) { Key.DirectionDown -> FocusDirection.Down; Key.DirectionUp -> FocusDirection.Up; else -> return@onPreviewKeyEvent false }
+        if (it.type == KeyEventType.KeyDown) focus.moveFocus(d)
+        true
+    }
 }
 
 fun isOk(k: Key) = k == Key.DirectionCenter || k == Key.Enter || k == Key.NumPadEnter || k == Key.ButtonA

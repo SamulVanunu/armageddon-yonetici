@@ -12,6 +12,10 @@ val signing = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// Bulut hizmetlerine uygulamayı tanıtan kimlikler. Boş olan hizmet uygulamada görünmez. Box'ın gizli anahtarı dosyaya yazılmaz, ortamdan okunur.
+val cloud = Properties().apply { val f = rootProject.file("bulut.properties"); if (f.exists()) f.inputStream().use { load(it) } }
+fun cloudId(k: String) = (System.getenv(k) ?: cloud.getProperty(k) ?: "").trim().also { require(it.all { c -> c.isLetterOrDigit() || c in "-_." }) { k } }
+
 android {
     namespace = "com.armageddon.yonetici"
     compileSdk = 36
@@ -22,6 +26,8 @@ android {
         targetSdk = 36
         versionCode = 7
         versionName = "1.3.1"
+        listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"${cloudId(it)}\"") }
+        buildConfigField("boolean", "GOOGLE_DRIVE", (cloudId("GOOGLE_DRIVE") == "evet").toString())
         buildConfigField("String", "UPDATE_URL", "\"" + ((findProperty("guncellemeAdresi") as String?) ?: "https://api.github.com/repos/SamulVanunu/armageddon-yonetici/releases/latest") + "\"")
     }
     androidResources { localeFilters += listOf("en", "tr") }
@@ -73,6 +79,8 @@ dependencies {
     implementation("androidx.media3:media3-ui:1.8.0")
     implementation("io.coil-kt.coil3:coil-compose:3.3.0")
     implementation("io.coil-kt.coil3:coil-video:3.3.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.android.gms:play-services-auth:22.0.0")
     implementation("commons-net:commons-net:3.11.1")
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     implementation("net.lingala.zip4j:zip4j:2.11.5")
@@ -82,6 +90,7 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

@@ -161,7 +161,7 @@ fun AppsScreen(vm: Vm) {
                 Icon(Icons.Rounded.Search, null, Modifier.size(22.dp), tint = ak.blueText)
                 Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     if (q.isEmpty()) Text(stringResource(R.string.search_apps), color = ak.dim, fontSize = 16.sp, maxLines = 1)
-                    BasicTextField(q, { q = it }, Modifier.fillMaxWidth(), textStyle = TextStyle(ak.text, 16.sp), cursorBrush = SolidColor(ak.blueText), singleLine = true,
+                    BasicTextField(q, { q = it }, Modifier.fillMaxWidth().tvEdit(), textStyle = TextStyle(ak.text, 16.sp), cursorBrush = SolidColor(ak.blueText), singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { fm.clearFocus() }))
                 }
                 if (q.isNotEmpty()) Ic(Icons.Rounded.Close, stringResource(R.string.clear), { q = "" })

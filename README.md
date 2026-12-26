@@ -19,15 +19,16 @@ Telefon, tablet ve Android TV için reklamsız dosya yöneticisi. Android 7.0 ve
 
 ## Neler yapar
 - **Dosyalar:** dahili hafıza, SD kart ve USB bellek; kopyalama, taşıma, çoklu seçim, sekmeler, favoriler
-- **Arşivler:** ZIP oluşturma; ZIP, RAR, 7z ve TAR içine bakma, istediğin dosyayı çıkarma, parolalı ZIP ve 7z açma
-- **Yakındakine gönder:** aynı Wi-Fi’daki telefon, TV ve bilgisayarla dosya alıp gönderme; [LocalSend](https://localsend.org) ile uyumlu, uygulaması olmayan cihaz için karekod
+- **Arşivler:** ZIP oluşturma; ZIP, RAR, 7z ve TAR içine bakma, istediğin dosyayı çıkarma, parolalı ZIP, 7z ve RAR açma
+- **Yakındakine gönder:** aynı Wi-Fi’daki telefon, TV ve bilgisayarla dosya alıp gönderme; [LocalSend](https://localsend.org) ile uyumlu, uygulaması olmayan cihaza karekodla gönderme, iPhone ya da bilgisayarın tarayıcısından alma
 - **Uygulamalar:** yüklü uygulamaları görme, kaldırma, paylaşma; seçilen klasöre toplu yedekleme ve yedekten kurma
 - **Android TV:** kumandaya göre hazırlanmış ekranlar
 - **Yer açma:** depolama analizi, en büyük dosyalar, birebir aynı kopyalar, geri alınabilen çöp kutusu, istersen kalıcı silme
 - **Şifreli kasa:** AES-256; PIN ya da parmak iziyle açılır
+- **Bulut:** Nextcloud, Yandex Disk, pCloud ve WebDAV sunan diğer hizmetler; birden çok hesap, yükleme, indirme, dosyayı doğrudan açma
 - **Ağ:** SMB ile bilgisayar ve NAS, FTP ve FTPS ile sunucu
 
-Reklam yok, hesap yok, veri toplama yok. Dosyalar cihazdan cihaza şifreli gider, araya sunucu girmez. Karekodla indirmede bağlantı şifresizdir, yalnız güvendiğin ağda kullan.
+Reklam yok, üyelik yok, veri toplama yok. Dosyalar cihazdan cihaza şifreli gider, araya sunucu girmez. Bulut hesabını sen eklersin; şifre telefonunda şifreli saklanır ve yalnız o hizmete gönderilir. Karekodla ve tarayıcıyla aktarımda bağlantı şifresizdir, yalnız güvendiğin ağda kullan.
 
 ## Kurulum
 1. [Son APK’yı](https://github.com/SamulVanunu/armageddon-yonetici/releases/latest/download/Armageddon-Yonetici.apk) indir. Bu adres hep son sürümü verir.
@@ -45,6 +46,9 @@ Android Studio ile klasörü aç ve çalıştır, ya da:
 
 `.github/workflows/derle.yml` her değişiklikte testleri çalıştırıp deneme APK'sı üretir. Yeni sürüm için Actions → Release → Run workflow deyip sürüm numarasını yaz.
 
+## Bulut hizmetleri
+Google Drive, Dropbox, OneDrive ve Box kodu hazırdır, ama bu hizmetler uygulamanın onlara bir kez kaydedilmesini ister. Kimliği `bulut.properties` içinde boş olan hizmet uygulamada görünmez. Box’ın gizli anahtarı dosyaya yazılmaz, `BOX_SECRET` adıyla GitHub secret olarak eklenir. Dönüş adresi hepsinde `com.armageddon.yonetici://bulut`.
+
 ## İmza
 Yayın sürümü için proje köküne `keystore.properties` koy:
 
@@ -55,9 +59,12 @@ Yayın sürümü için proje köküne `keystore.properties` koy:
 
 Bu dosyayı ve .jks dosyasını kimseyle paylaşma, GitHub'a yükleme. `.gitignore` ikisini de dışarıda tutar.
 
+## Teşekkür
+Fikirleriyle katkıda bulunanlar: umutavcilar (Telegram)
+
 ## Kod düzeni
-- `data/`: dosya işlemleri, çöp kutusu, arşivler (ZIP, RAR, 7z, TAR), uygulama yedeği, güncelleme, USB izni, arama, kasa şifrelemesi, SMB/FTP
-- `ops/`: uzun işlemler, yakındaki cihazlarla aktarım (`Nearby.kt`, LocalSend protokolü 2) ve bildirim servisleri
+- `data/`: dosya işlemleri, çöp kutusu, arşivler (ZIP, RAR, 7z, TAR), uygulama yedeği, güncelleme, USB izni, arama, kasa şifrelemesi, SMB/FTP, bulut (`Cloud.kt`, `Clouds.kt`), şifreli RAR (`RarKey.kt`)
+- `ops/`: uzun işlemler, yakındaki cihazlarla aktarım (`Nearby.kt`, LocalSend protokolü 2), tarayıcıdan alma (`WebDrop.kt`) ve bildirim servisleri
 - `ui/`: ekranlar (`Tv*.kt` TV görünümü)
 - `surumler/`: her sürümün notu (`1.3.1.md` gibi, `<!-- tr -->` ve `<!-- en -->` bölümleriyle); Release iş akışı ve uygulama içindeki güncelleme penceresi bunu kullanır
 

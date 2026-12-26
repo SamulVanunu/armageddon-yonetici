@@ -21,8 +21,12 @@ import java.io.OutputStream
 import java.util.Properties
 import java.util.UUID
 
-enum class Protocol(val port: Int) { SMB(445), FTP(21), FTPS(21) }
+enum class Protocol(val port: Int, val label: String, val cloud: Boolean = true) {
+    SMB(445, "SMB", false), FTP(21, "FTP", false), FTPS(21, "FTPS", false),
+    WEBDAV(443, "WebDAV"), GDRIVE(443, "Google Drive"), DROPBOX(443, "Dropbox"), ONEDRIVE(443, "OneDrive"), BOX(443, "Box")
+}
 
+/** Bulut hesaplarında [host] WebDAV adresidir, [password] ise yenileme anahtarı ya da uygulama şifresidir. */
 data class Server(
     val id: String = UUID.randomUUID().toString(), val name: String, val protocol: Protocol, val host: String,
     val port: Int, val path: String, val user: String, val password: String,
@@ -32,7 +36,10 @@ data class RemoteItem(val name: String, val isDir: Boolean, val size: Long, val 
 
 class AuthException : IOException("auth")
 
-class ServerStore(c: Context, private val vault: Vault) {
+/** Şifreleri cihazın anahtarıyla saklar. */
+interface Secrets { fun encryptSecret(s: String): String; fun decryptSecret(s: String): String? }
+
+class ServerStore(c: Context, private val vault: Secrets) {
     private val sp = c.getSharedPreferences("servers", Context.MODE_PRIVATE)
     fun list(): List<Server> = JSONArray(sp.getString("list", "[]")).let { a ->
         List(a.length()) { a.getJSONObject(it) }.map { o ->
@@ -40,8 +47,9 @@ class ServerStore(c: Context, private val vault: Vault) {
                 o.getString("path"), o.getString("user"), o.optString("pass").ifEmpty { null }?.let { vault.decryptSecret(it) }.orEmpty())
         }
     }
-    fun save(s: Server) = write(list().filter { it.id != s.id } + s)
-    fun remove(s: Server) = write(list().filter { it.id != s.id })
+    fun get(id: String) = list().firstOrNull { it.id == id }
+    @Synchronized fun save(s: Server) = write(list().filter { it.id != s.id } + s)
+    @Synchronized fun remove(s: Server) = write(list().filter { it.id != s.id })
     private fun write(l: List<Server>) {
         val a = JSONArray()
         l.sortedBy { it.name.lowercase() }.forEach { s ->
@@ -56,7 +64,7 @@ class ServerStore(c: Context, private val vault: Vault) {
 interface RemoteFs : Closeable {
     fun list(path: String): List<RemoteItem>
     fun download(path: String, out: OutputStream)
-    fun upload(path: String, input: InputStream)
+    fun upload(path: String, input: InputStream, size: Long)
     fun mkdir(path: String)
     fun delete(path: String, isDir: Boolean)
 }
@@ -97,7 +105,7 @@ private class FtpFs(private val s: Server) : RemoteFs {
             .map { RemoteItem(it.name, it.isDirectory, it.size.coerceAtLeast(0), it.timestamp?.timeInMillis ?: 0) }
     }
     override fun download(path: String, out: OutputStream) = ok(c.retrieveFile(path, out))
-    override fun upload(path: String, input: InputStream) = ok(c.storeFile(path, input))
+    override fun upload(path: String, input: InputStream, size: Long) = ok(c.storeFile(path, input))
     override fun mkdir(path: String) = ok(c.makeDirectory(path))
     override fun delete(path: String, isDir: Boolean) {
         if (!isDir) return ok(c.deleteFile(path))
@@ -139,7 +147,7 @@ private class SmbFs(private val s: Server) : RemoteFs {
         }
     }
     override fun download(path: String, out: OutputStream) { auth { f(path, false).use { x -> x.inputStream.use { it.copyTo(out, 1 shl 16) } } } }
-    override fun upload(path: String, input: InputStream) { auth { f(path, false).use { x -> x.outputStream.use { input.copyTo(it, 1 shl 16) } } } }
+    override fun upload(path: String, input: InputStream, size: Long) { auth { f(path, false).use { x -> x.outputStream.use { input.copyTo(it, 1 shl 16) } } } }
     override fun mkdir(path: String) { auth { f(path, true).use { it.mkdir() } } }
     override fun delete(path: String, isDir: Boolean) { auth { f(path, isDir).use { it.delete() } } }
     override fun close() { runCatching { ctx.close() } }
@@ -196,7 +204,7 @@ object RemoteOps {
             taken += name
             val path = join(dir, name)
             if (f.isDirectory) { fs.mkdir(path); put(fs, f.listFiles()?.toList().orEmpty(), path, mutableSetOf(), p) }
-            else f.inputStream().buffered().use { fs.upload(path, CountIn(it, p)) }
+            else f.inputStream().buffered().use { fs.upload(path, CountIn(it, p), f.length()) }
         }
     }
 }
