@@ -1,0 +1,176 @@
+package com.armageddon.yonetici.ui
+
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lan
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.Policy
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.Tv
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.os.LocaleListCompat
+import com.armageddon.yonetici.BuildConfig
+import com.armageddon.yonetici.R
+import com.armageddon.yonetici.data.ThemeMode
+import com.armageddon.yonetici.data.TvMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+@Composable
+private fun Group(title: String, content: @Composable () -> Unit) = Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
+    Text(title, Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold); content()
+}
+
+@Composable
+private fun Toggle(on: Boolean) = Switch(on, null, colors = androidx.compose.material3.SwitchDefaults.colors(uncheckedThumbColor = ak.dim, uncheckedBorderColor = ak.dim, uncheckedTrackColor = ak.card))
+
+@Composable
+fun SettingsScreen(vm: Vm) {
+    val s by vm.prefs.state.collectAsState()
+    val c = LocalContext.current
+    var pick by remember { mutableStateOf("") }
+    var newPin by remember { mutableStateOf(false) }
+    var bioOn by remember(vm.vaultOpen) { mutableStateOf(vm.vault.hasBiometric) }
+    val themes = listOf(ThemeMode.SYSTEM to stringResource(R.string.system), ThemeMode.LIGHT to stringResource(R.string.light), ThemeMode.DARK to stringResource(R.string.dark))
+    val langs = listOf("" to stringResource(R.string.system), "tr" to "Türkçe", "en" to "English")
+    val lang = AppCompatDelegate.getApplicationLocales().toLanguageTags().take(2)
+    val tvs = listOf(TvMode.AUTO to stringResource(R.string.automatic), TvMode.ON to stringResource(R.string.on), TvMode.OFF to stringResource(R.string.off))
+    val views = listOf(false to stringResource(R.string.view_list), true to stringResource(R.string.view_grid))
+    val days = listOf(0, 7, 30, 90).map { it to if (it == 0) stringResource(R.string.off) else stringResource(R.string.n_days, it) }
+
+    if (newPin) {
+        androidx.compose.ui.window.Dialog({ newPin = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = ak.bg) {
+                val done = stringResource(R.string.pin_changed)
+                NewPin(stringResource(R.string.new_pin)) { p -> withContext(Dispatchers.Default) { runCatching { vm.vault.changePin(p) } }.onSuccess { vm.ops.say(done) }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; newPin = false }
+            }
+        }
+    }
+    val close = { pick = "" }
+    when (pick) {
+        "theme" -> Choice(stringResource(R.string.theme), themes, s.theme, close) { t -> vm.prefs.update { it.copy(theme = t) } }
+        "lang" -> Choice(stringResource(R.string.language), langs, lang, close) { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it)) }
+        "tv" -> Choice(stringResource(R.string.tv_view), tvs, s.tv, close) { v -> vm.prefs.update { it.copy(tv = v) }; Bio.activity(c)?.recreate() }
+        "view" -> Choice(stringResource(R.string.default_view), views, s.grid, close) { v -> vm.prefs.update { it.copy(grid = v) } }
+        "sort" -> SortDialog(vm, close)
+        "trash" -> Choice(stringResource(R.string.trash_keep), days, s.trashDays, close) { d -> vm.prefs.update { it.copy(trashDays = d) } }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item { TopBar(stringResource(R.string.tab_settings), null) }
+        item {
+            Group(stringResource(R.string.appearance)) {
+                SettingRow(Icons.Outlined.DarkMode, stringResource(R.string.theme), themes.first { it.first == s.theme }.second, onClick = { pick = "theme" })
+                SettingRow(Icons.Outlined.Language, stringResource(R.string.language), langs.firstOrNull { it.first == lang }?.second ?: langs[0].second, onClick = { pick = "lang" })
+                SettingRow(Icons.Outlined.Tv, stringResource(R.string.tv_view), tvs.first { it.first == s.tv }.second, onClick = { pick = "tv" })
+            }
+            Group(stringResource(R.string.file_management)) {
+                if (!LocalTv.current) SettingRow(Icons.AutoMirrored.Outlined.ViewList, stringResource(R.string.default_view), views.first { it.first == s.grid }.second, onClick = { pick = "view" })
+                SettingRow(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort), sortName(s.sort), onClick = { pick = "sort" })
+                SettingRow(Icons.Outlined.Visibility, stringResource(R.string.hidden_files), onClick = { vm.prefs.update { it.copy(showHidden = !it.showHidden) } }) { Toggle(s.showHidden) }
+                SettingRow(Icons.Outlined.Delete, stringResource(R.string.trash), days.firstOrNull { it.first == s.trashDays }?.second, onClick = { pick = "trash" })
+            }
+            Group(stringResource(R.string.security)) {
+                val title = stringResource(R.string.app_lock); val need = stringResource(R.string.need_screen_lock)
+                SettingRow(Icons.Outlined.Lock, title, sub = stringResource(R.string.app_lock_sub), onClick = {
+                    if (!Bio.canLock(c)) vm.ops.say(need) else Bio.lock(c, title) { vm.prefs.update { it.copy(appLock = !it.appLock) } }
+                }) { Toggle(s.appLock) }
+                if (vm.vault.exists) {
+                    val first = stringResource(R.string.unlock_first); val ft = stringResource(R.string.vault_finger); val cancel = stringResource(R.string.cancel); val none = stringResource(R.string.no_finger)
+                    if (!LocalTv.current) SettingRow(Icons.Outlined.Fingerprint, ft, onClick = {
+                        when {
+                            bioOn -> { vm.vault.bioRemove(); bioOn = false }
+                            !vm.vaultOpen -> vm.ops.say(first)
+                            !Bio.canStrong(c) -> vm.ops.say(none)
+                            else -> runCatching { Bio.crypto(c, ft, cancel, vm.vault.bioEnrollCipher()) { ok -> runCatching { vm.vault.bioEnroll(ok); bioOn = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) } } }.onFailure { vm.ops.say(none) }
+                        }
+                    }) { Toggle(bioOn) }
+                    SettingRow(Icons.Outlined.Password, stringResource(R.string.change_pin), onClick = { if (vm.vaultOpen) newPin = true else vm.ops.say(first) })
+                }
+            }
+            Group(stringResource(R.string.other)) {
+                SettingRow(Icons.Outlined.Lan, "FTP / SMB", onClick = { vm.open(Screen.Network) })
+                SettingRow(Icons.Outlined.Info, stringResource(R.string.about), onClick = { vm.open(Screen.About) })
+            }
+        }
+    }
+}
+
+@Composable
+fun AboutScreen(vm: Vm) = Box(Modifier.fillMaxSize()) {
+    Mountains(Modifier.fillMaxWidth().height(400.dp), AboutFar, AboutNear, .5f, .5f)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+        TopBar("", { vm.back() })
+        BadgeLogo(132.dp)
+        Text("Armageddon", Modifier.padding(top = 8.dp), color = ak.text, fontSize = 28.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.brand_second), color = ak.blueText, fontSize = 20.sp)
+        Text("v" + BuildConfig.VERSION_NAME, Modifier.padding(top = 6.dp), color = ak.text, fontSize = 15.sp)
+        Text(stringResource(R.string.slogan), Modifier.padding(top = 14.dp, bottom = 34.dp), color = ak.text, fontSize = 16.sp)
+        Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            SettingRow(Icons.Outlined.Policy, stringResource(R.string.privacy_policy), onClick = { vm.open(Screen.Privacy) })
+            SettingRow(Icons.Outlined.Badge, stringResource(R.string.licenses), onClick = { vm.open(Screen.Licenses) })
+        }
+        Text(stringResource(R.string.copyright), Modifier.padding(20.dp), color = ak.dim, fontSize = 13.sp)
+    }
+}
+
+@Composable
+fun LongText(vm: Vm, title: String, body: String) = Column(Modifier.fillMaxSize()) {
+    TopBar(title, { vm.back() })
+    val scroll = rememberScrollState()
+    Column(Modifier.tvScroll(scroll).verticalScroll(scroll).navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp)) { Text(body, color = ak.text, fontSize = 16.sp, lineHeight = 24.sp) }
+}
+
+@Composable
+fun PermissionScreen(onGrant: () -> Unit, onMediaOnly: (() -> Unit)? = null) = Box(Modifier.fillMaxSize()) {
+    Mountains(Modifier.fillMaxWidth().height(400.dp), AboutFar, AboutNear, .5f, .42f)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        val wide = LocalTv.current
+        Box(Modifier.padding(top = if (wide) 0.dp else 60.dp)) { BadgeLogo(if (wide) 96.dp else 140.dp) }
+        Text(stringResource(R.string.perm_title), Modifier.padding(top = if (wide) 26.dp else 60.dp), color = ak.text, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.perm_text), Modifier.padding(top = 12.dp, bottom = 28.dp), color = ak.dim, fontSize = 16.sp, lineHeight = 23.sp)
+        val first = remember { androidx.compose.ui.focus.FocusRequester() }
+        val tv = LocalTv.current
+        androidx.compose.runtime.LaunchedEffect(Unit) { if (tv) { kotlinx.coroutines.delay(200); runCatching { first.requestFocus() } } }
+        MainBtn(stringResource(R.string.perm_button), onGrant, Modifier.fillMaxWidth().focusRequester(first))
+        if (onMediaOnly != null) {
+            Text(stringResource(R.string.perm_tv_missing), Modifier.padding(top = 24.dp, bottom = 6.dp), color = ak.dim, fontSize = 15.sp, lineHeight = 21.sp)
+            TextBtn(stringResource(R.string.perm_media_only), onMediaOnly)
+        }
+    }
+}

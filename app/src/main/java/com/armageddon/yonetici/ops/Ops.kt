@@ -1,0 +1,96 @@
+package com.armageddon.yonetici.ops
+
+import com.armageddon.yonetici.App
+import android.content.Intent
+import android.media.MediaScannerConnection
+import androidx.annotation.StringRes
+import androidx.core.content.ContextCompat
+import com.armageddon.yonetici.R
+import com.armageddon.yonetici.data.AuthException
+import com.armageddon.yonetici.data.IntoItselfException
+import com.armageddon.yonetici.data.LockedRar
+import com.armageddon.yonetici.data.NeedUsbAccess
+import com.armageddon.yonetici.data.NoSpaceException
+import com.armageddon.yonetici.data.PasswordNeeded
+import com.armageddon.yonetici.data.Progress
+import com.armageddon.yonetici.data.RemoteNoSpace
+import com.armageddon.yonetici.data.WrongCode
+import com.armageddon.yonetici.data.WrongPassword
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.CancellationException
+
+data class OpState(@param:StringRes val title: Int, val name: String, val done: Long, val total: Long) {
+    val fraction get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+}
+class UsbRequest(val root: String, val retry: () -> Unit)
+class Msg(val text: String, val undo: (() -> Unit)? = null)
+
+/** Uzun işlemler ekrandan bağımsız, sırayla çalışır. Kısa sürmezse bildirimli servis uygulamayı ayakta tutar. */
+class Ops(private val app: App) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val state = MutableStateFlow<OpState?>(null)
+    val messages = MutableSharedFlow<Msg>(extraBufferCapacity = 16)
+    /** Dosyalar değişince artar; açık listeler kendini yeniler. */
+    val version = MutableStateFlow(0)
+    /** Yazma izni bekleyen USB. İzin verilince işlem baştan çalışır. */
+    val usb = MutableStateFlow<UsbRequest?>(null)
+    private val mutex = Mutex()
+    @Volatile private var current: Progress? = null
+
+    fun cancel() { current?.cancelled = true }
+    fun say(text: String, undo: (() -> Unit)? = null) { messages.tryEmit(Msg(text, undo)) }
+
+    /** [fail] true dönerse hata orada ele alınmıştır. */
+    fun <T> run(@StringRes title: Int, done: (T) -> Msg?, fail: ((Throwable) -> Boolean)? = null, block: (Progress) -> T) {
+        scope.launch {
+            mutex.withLock {
+                val p = Progress { state.value = OpState(title, it.current, it.done, it.total) }
+                current = p
+                state.value = OpState(title, "", 0, 0)
+                val service = launch {
+                    delay(700)
+                    runCatching { ContextCompat.startForegroundService(app, Intent(app, OpService::class.java)) }
+                }
+                try {
+                    val r = withContext(Dispatchers.IO) { block(p) }
+                    done(r)?.let { messages.tryEmit(it) }
+                } catch (e: CancellationException) {
+                    say(app.loc.getString(R.string.cancelled))
+                } catch (e: NeedUsbAccess) {
+                    usb.value = UsbRequest(e.root) { run(title, done, fail, block) }
+                } catch (e: Throwable) {
+                    if (fail?.invoke(e) != true) say(errorText(e))
+                } finally {
+                    service.cancel()
+                    current = null
+                    state.value = null
+                    if (p.touched.isNotEmpty()) MediaScannerConnection.scanFile(app, p.touched.distinct().takeLast(20_000).toTypedArray(), null, null)
+                    version.value++
+                }
+            }
+        }
+    }
+
+    fun errorText(e: Throwable): String = when (e) {
+        is NoSpaceException -> app.loc.getString(R.string.err_space)
+        is IntoItselfException -> app.loc.getString(R.string.err_into_itself)
+        is LockedRar -> app.loc.getString(R.string.err_rar)
+        is WrongPassword, is PasswordNeeded -> app.loc.getString(R.string.err_archive_password)
+        is WrongCode -> app.loc.getString(R.string.err_code)
+        is RemoteNoSpace -> app.loc.getString(R.string.err_tv_space)
+        is AuthException -> app.loc.getString(R.string.err_auth)
+        is FileAlreadyExistsException -> app.loc.getString(R.string.err_exists)
+        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException -> app.loc.getString(R.string.err_connect)
+        is javax.net.ssl.SSLException -> app.loc.getString(R.string.err_cert)
+        else -> app.loc.getString(R.string.err_generic, (e.message ?: e.javaClass.simpleName).take(120))
+    }
+}

@@ -1,0 +1,17 @@
+# Derleme çıktıları
+build/
+*/build/
+.gradle/
+.kotlin/
+
+# Yerel/IDE
+local.properties
+.idea/
+*.iml
+.DS_Store
+*.log
+
+# İmza bilgileri — ASLA depoya konmaz (CI'de secret'tan oluşturulur)
+*.jks
+*.keystore
+keystore.properties

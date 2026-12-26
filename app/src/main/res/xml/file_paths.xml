@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <external-path name="internal" path="." />
+    <!-- SD kart ve USB. Uygulamanın özel alanı (kasa) bilerek listede yok. -->
+    <root-path name="storage" path="storage/" />
+    <!-- Paylaşmak için geçici kopyalanan APK'lar. -->
+    <cache-path name="cache" path="." />
+</paths>
