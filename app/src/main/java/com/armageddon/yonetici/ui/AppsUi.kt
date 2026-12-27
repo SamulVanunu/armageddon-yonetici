@@ -205,7 +205,7 @@ fun AppsScreen(vm: Vm) {
 }
 
 @Composable
-private fun AppChip(text: String, on: Boolean, onClick: () -> Unit) = Text(
+fun AppChip(text: String, on: Boolean, onClick: () -> Unit) = Text(
     text,
     Modifier.clip(RoundedCornerShape(22.dp)).background(if (on) ak.blue.copy(alpha = .28f) else ak.card).tvRing(RoundedCornerShape(22.dp)).selectable(on, role = Role.RadioButton, onClick = onClick).heightIn(min = 40.dp).padding(horizontal = 18.dp, vertical = 9.dp),
     color = if (on) ak.text else ak.dim, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,

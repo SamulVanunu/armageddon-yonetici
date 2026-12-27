@@ -241,7 +241,7 @@ fun SelectDot(on: Boolean, modifier: Modifier = Modifier) = Box(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun FileRow(i: FileItem, selecting: Boolean, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMore: (() -> Unit)?, sub: String = meta(i)) {
+fun FileRow(i: FileItem, selecting: Boolean, selected: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMore: (() -> Unit)?, sub: String = meta(i), look: String = i.name) {
     val state = stringResource(if (selected) R.string.selected else R.string.not_selected)
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 1.dp).clip(RoundedCornerShape(12.dp)).background(if (selected) ak.cardHi else Color.Transparent)
@@ -249,7 +249,7 @@ fun FileRow(i: FileItem, selecting: Boolean, selected: Boolean, onClick: () -> U
             .heightIn(min = 68.dp).padding(start = 14.dp, end = if (selecting || onMore == null) 16.dp else 0.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FileIcon(i.name, i.isDir, i.path, 46.dp)
+        FileIcon(look, i.isDir, i.path, 46.dp)
         Column(Modifier.weight(1f).padding(start = 18.dp, end = 8.dp)) {
             Text(i.name, color = ak.text, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
             Text(sub, Modifier.padding(top = 2.dp), color = ak.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -38,6 +38,8 @@
     <queries>
         <package android:name="com.miui.gallery" />
         <package android:name="com.armageddon.play" />
+        <!-- Telefondaki Drive, OneDrive ve Dropbox dosyalarını seçtiren Android ekranı var mı -->
+        <intent><action android:name="android.intent.action.OPEN_DOCUMENT" /><category android:name="android.intent.category.OPENABLE" /><data android:mimeType="*/*" /></intent>
     </queries>
 
     <application

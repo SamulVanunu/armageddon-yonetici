@@ -135,13 +135,13 @@ fun SelectionTop(vm: Vm, all: List<FileItem>) {
 }
 
 @Composable
-private fun RowActionItem(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, tint: Color = ak.text, onClick: () -> Unit) = Column(
+fun RowActionItem(icon: ImageVector, label: String, enabled: Boolean, modifier: Modifier, tint: Color = ak.text, onClick: () -> Unit) = Column(
     modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled, role = Role.Button, onClick = onClick).padding(vertical = 8.dp, horizontal = 2.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
 ) {
     val c = if (enabled) tint else ak.dim.copy(alpha = .5f)
     Icon(icon, null, Modifier.size(24.dp), tint = c)
-    Text(label, color = c, fontSize = 13.sp, lineHeight = 15.sp, textAlign = TextAlign.Center, maxLines = 2)
+    Text(label, color = c, fontSize = capped(13), lineHeight = capped(15), textAlign = TextAlign.Center, maxLines = 2)
 }
 
 @Composable

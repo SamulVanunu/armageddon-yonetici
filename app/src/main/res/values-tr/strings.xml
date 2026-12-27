@@ -311,7 +311,7 @@
     <string name="limited_note">Sınırlı erişim: yalnız fotoğraf, video ve müzik gösteriliyor</string>
     <string name="perm_tv_missing">Bazı TV\'lerde bu ayar çıkmaz. Ayarlar, Uygulamalar, Özel uygulama erişimi altında da olabilir. Orada da yoksa yalnız medya dosyalarıyla devam et.</string>
     <string name="perm_media_only">Yalnız fotoğraf, video ve müzik</string>
-    <string name="privacy_text">Armageddon Yönetici bir dosya yöneticisidir. Son güncelleme: 26 Aralık 2026.\n\nTopladığımız bilgiler\nHiçbir bilgi toplamıyoruz. Uygulamada reklam, kullanım takibi ve hesap yok. Dosyaların, dosya adların ve uygulamayı nasıl kullandığın bize ulaşmaz.\n\nDosya erişimi\nUygulama, Android\'in “Tüm dosyalara erişim” iznini yalnız senin isteğinle dosyaları göstermek, aramak, kopyalamak, taşımak, sıkıştırmak, şifrelemek ve silmek için kullanır. Hepsi telefonunda olur.\n\nBulut ve ağ\nUygulama yalnız senin eklediğin bulut hesaplarına ve sunuculara bağlanır. Dosyalar telefonunla o hizmet arasında doğrudan gider; bizden geçmez, biz göremeyiz. Şifreler ve giriş anahtarları telefonunda şifreli saklanır, hesabı kaldırınca silinir. Uygulama Google Drive\'da yalnız kendi yüklediği dosyalara erişebilir. Google API\'lerinden alınan bilgilerin kullanımı, Sınırlı Kullanım şartları dahil Google API Hizmetleri Kullanıcı Verileri Politikası\'na uyar. Google girişi cihazındaki Google Play hizmetleri üzerinden yapılır. “Yakındakine gönder” açıkken uygulama aynı Wi-Fi\'daki cihazlara cihaz adını ve modelini duyurur, seçtiğin dosyaları doğrudan seçtiğin cihaza yollar. Aktarım şifrelidir ve hiçbir sunucudan geçmez. Karekodla gönderirken ve “Tarayıcıdan al” açıkken veri şifresiz gider; yine yalnız aynı ağda kalır.\n\nYeni sürüm denetimi\nAçıksa uygulama günde bir kez GitHub\'a son sürüm numarasını sorar. Bu sırada GitHub, her web sitesi gibi IP adresini görür. Ayarlar\'dan kapatabilirsin. Google Play\'den kurulan sürümde bu özellik yoktur.\n\nVideolar\nUygulama bir videoda nerede kaldığını hatırlar. Bu bilgi cihazında kalır.\n\nKasa\nKasadaki dosyalar telefonunda şifrelenir. Onları açamayız ve PIN\'ini sıfırlayamayız. Parmak izini Android denetler, uygulama görmez.\n\nAPK dosyaları\nBir APK dosyasına dokunduğunda uygulama onu Android\'in kendi kurulum ekranına gönderir. Yedekten ve güncellemeden kurarken de son onayı Android sorar. Kendiliğinden hiçbir şey kurmaz.\n\nPaylaşma\nBir dosyayı paylaştığında veya başka uygulamayla açtığında dosya o uygulamaya geçer ve onun politikası geçerli olur.\n\nVerilerini silmek\nUygulamayı kaldırınca ayarlar, sunucu listesi ve kasadaki her şey silinir. Önce dosyalarını kasadan çıkar.\n\nİletişim\nhttps://github.com/SamulVanunu/armageddon-yonetici/issues</string>
+    <string name="privacy_text">Armageddon Yönetici bir dosya yöneticisidir. Son güncelleme: 27 Aralık 2026.\n\nTopladığımız bilgiler\nHiçbir bilgi toplamıyoruz. Uygulamada reklam, kullanım takibi ve hesap yok. Dosyaların, dosya adların ve uygulamayı nasıl kullandığın bize ulaşmaz.\n\nDosya erişimi\nUygulama, Android\'in “Tüm dosyalara erişim” iznini yalnız senin isteğinle dosyaları göstermek, aramak, kopyalamak, taşımak, sıkıştırmak, şifrelemek ve silmek için kullanır. Hepsi telefonunda olur.\n\nBulut ve ağ\nUygulama yalnız senin eklediğin bulut hesaplarına ve sunuculara bağlanır. Dosyalar telefonunla o hizmet arasında doğrudan gider; bizden geçmez, biz göremeyiz. Şifreler ve giriş anahtarları telefonunda şifreli saklanır, hesabı kaldırınca silinir. Google Drive hesabını eklersen uygulama, Drive\'daki dosyalarını göstermek ve senin istediğin yükleme, indirme, taşıma, kopyalama, ad değiştirme ve silme işlemlerini yapmak için tam Drive erişimi ister. Drive\'daki dosyaların ve bilgilerin yalnız cihazınla Google arasında gider; bize ya da başkasına iletilmez, satılmaz, reklamda ya da yapay zekâ eğitiminde kullanılmaz. Cihazına yalnız indirdiğin ya da açtığın dosya kaydedilir; açmak için indirilen geçici kopya ekrandan çıkınca silinir. İzni istediğin zaman myaccount.google.com/connections adresinden kaldırabilirsin. Google API\'lerinden alınan bilgilerin kullanımı, Sınırlı Kullanım şartları dahil Google API Hizmetleri Kullanıcı Verileri Politikası\'na uyar. Google girişi cihazındaki Google Play hizmetleri üzerinden yapılır. “Yakındakine gönder” açıkken uygulama aynı Wi-Fi\'daki cihazlara cihaz adını ve modelini duyurur, seçtiğin dosyaları doğrudan seçtiğin cihaza yollar. Aktarım şifrelidir ve hiçbir sunucudan geçmez. Karekodla gönderirken ve “Tarayıcıdan al” açıkken veri şifresiz gider; yine yalnız aynı ağda kalır.\n\nYeni sürüm denetimi\nAçıksa uygulama günde bir kez GitHub\'a son sürüm numarasını sorar. Bu sırada GitHub, her web sitesi gibi IP adresini görür. Ayarlar\'dan kapatabilirsin. Google Play\'den kurulan sürümde bu özellik yoktur.\n\nVideolar\nUygulama bir videoda nerede kaldığını hatırlar. Bu bilgi cihazında kalır.\n\nKasa\nKasadaki dosyalar telefonunda şifrelenir. Onları açamayız ve PIN\'ini sıfırlayamayız. Parmak izini Android denetler, uygulama görmez.\n\nAPK dosyaları\nBir APK dosyasına dokunduğunda uygulama onu Android\'in kendi kurulum ekranına gönderir. Yedekten ve güncellemeden kurarken de son onayı Android sorar. Kendiliğinden hiçbir şey kurmaz.\n\nPaylaşma\nBir dosyayı paylaştığında veya başka uygulamayla açtığında dosya o uygulamaya geçer ve onun politikası geçerli olur.\n\nVerilerini silmek\nUygulamayı kaldırınca ayarlar, sunucu listesi ve kasadaki her şey silinir. Önce dosyalarını kasadan çıkar.\n\nİletişim\nhttps://github.com/SamulVanunu/armageddon-yonetici/issues</string>
     <string name="licenses_text">Kotlin, kotlinx.coroutines (JetBrains) – Apache 2.0\nAndroidX, Jetpack Compose, Material Icons, Media3 (Google) – Apache 2.0\nCoil (Coil Contributors) – Apache 2.0\nOkio, OkHttp (Square) – Apache 2.0\nApache Commons Net – Apache 2.0\nGuava (Google) – Apache 2.0\nZip4j (Srikanth Reddy Lingala) – Apache 2.0\nApache Commons Compress, Commons IO, Commons Lang, Commons Codec – Apache 2.0\nlibarchive-android (Hai Zhang) – Apache 2.0\nlibarchive (Tim Kientzle) – BSD 2-Clause\nMbed TLS – Apache 2.0\nLZ4, Zstandard – BSD\nXZ for Java (Tukaani) – 0BSD\nBouncy Castle – MIT\nSLF4J (QOS.ch) – MIT\njcifs-ng (AgNO3) – LGPL 2.1\nGoogle Play hizmetleri – Android Software Development Kit License\n\nApache 2.0: https://www.apache.org/licenses/LICENSE-2.0\nLGPL 2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html\njcifs-ng: https://github.com/AgNO3/jcifs-ng</string>
     <plurals name="files_n">
         <item quantity="one">%d dosya</item>
@@ -389,6 +389,26 @@
     <string name="usage_access_sub">Her uygulamanın kapladığı yeri göstermek için</string>
     <string name="no_apps">Uygulama yok</string>
     <string name="search_apps">Uygulama ara</string>
+    <string name="network_short">Bulut ve ağ</string>
+    <string name="drive_mine">Drive\'ım</string>
+    <string name="drive_shared">Benimle paylaşılanlar</string>
+    <string name="drive_drives">Ortak Drive\'lar</string>
+    <string name="drive_used">%1$s dolu</string>
+    <string name="drive_by_app">Telefonundaki Drive uygulamasından dosya al</string>
+    <string name="drive_not_allowed">Drive izni verilmedi. İzin ekranında Google Drive kutusunu işaretle.</string>
+    <string name="google_doc">Google belgesi</string>
+    <string name="google_doc_as">İndirince %1$s dosyasına çevrilir.</string>
+    <string name="open_in_google">Google\'da aç</string>
+    <string name="open_link_tv">Bu belge telefonda ya da bilgisayarda açılır. Buraya indirebilirsin.</string>
+    <string name="goes_to_drive_trash">Drive çöp kutusuna gider</string>
+    <string name="drive_tv_tip">Sağ tuş dosyanın menüsünü açar, orta tuşa uzun basınca seçilir.</string>
+    <string name="err_offline">İnternete bağlanılamadı. Bağlantını kontrol et.</string>
+    <string name="err_no_right">Bunun için yetkin yok. Dosyanın sahibi izin vermeli.</string>
+    <string name="picker">Telefondaki uygulamalar</string>
+    <string name="picker_get">Başka uygulamadan dosya al</string>
+    <string name="picker_put">Başka uygulamaya kaydet</string>
+    <string name="picker_sub">Drive, OneDrive, Dropbox. Burada giriş yapman gerekmez.</string>
+    <string name="picker_saved">%1$s kaydedildi</string>
     <string name="near">Yakındakine gönder</string>
     <string name="ask_delete">Silerken sor</string>
     <string name="ask_delete_sub">Çöp kutusuna mı gitsin, kalıcı mı silinsin, her seferinde sen seç</string>
@@ -409,7 +429,6 @@
     <string name="drop_opening">Açılıyor…</string>
     <string name="drop_stay">Bu ekran kapanana kadar sorma</string>
     <string name="network">Bulut ve ağ</string>
-    <string name="network_short">Bulut ve ağ</string>
     <string name="network_sub">Bulut hesapları, bilgisayar, NAS, FTP</string>
     <string name="no_servers">Henüz hesap yok</string>
     <string name="no_servers_sub">Bulut hesabını, bilgisayarındaki paylaşılan klasörü ya da FTP sunucunu ekle.</string>
@@ -419,7 +438,7 @@
     <string name="clouds">Bulut</string>
     <string name="computers">Bilgisayar ve sunucular</string>
     <string name="cloud_other">Başka bir bulut</string>
-    <string name="cloud_drive_sub">Yalnız buradan yüklediklerin görünür</string>
+    <string name="cloud_drive_sub">Bütün dosyaların, istediğin kadar hesap</string>
     <string name="cloud_pcloud_sub">Ücretsiz hesaplar bağlanamayabilir</string>
     <string name="connect">Bağlan</string>
     <string name="connecting">Bağlanıyor…</string>
@@ -436,7 +455,6 @@
     <string name="remove">Kaldır</string>
     <string name="remove_account">Hesabı kaldır</string>
     <string name="remove_account_text">%1$s bu uygulamadan kaldırılacak. Buluttaki dosyaların durur.</string>
-    <string name="drive_empty">Buradan yüklediklerin Drive\'da “Armageddon” klasöründe durur. Drive\'daki diğer dosyaların burada görünmez.</string>
     <string name="cloud_deleted">Buluttan silindi</string>
     <string name="to_cloud">Buluta yükle</string>
     <string name="peek_big">Dosya büyük. Açmak için önce indir: basılı tutup seç, sonra indir simgesine dokun.</string>
@@ -532,6 +550,14 @@
     <string name="update_none">En yeni sürümü kullanıyorsun</string>
     <string name="update_not_ours">İndirilen dosya bu uygulamanın imzasını taşımıyor, kurulmadı</string>
     <string name="later">Sonra</string>
+    <plurals name="drive_delete_text">
+        <item quantity="one">%d öğe Drive\'ın çöp kutusuna gidecek. 30 gün içinde Drive\'dan geri alabilirsin.</item>
+        <item quantity="other">%d öğe Drive\'ın çöp kutusuna gidecek. 30 gün içinde Drive\'dan geri alabilirsin.</item>
+    </plurals>
+    <plurals name="not_a_file">
+        <item quantity="one">İndirildi, ama %d öğe atlandı. Google Formlar gibi belgeler dosya olarak inmez.</item>
+        <item quantity="other">İndirildi, ama %d öğe atlandı. Google Formlar gibi belgeler dosya olarak inmez.</item>
+    </plurals>
     <plurals name="cloud_delete_text">
         <item quantity="one">%d öğe buluttan silinecek. Çoğu bulut silinenleri bir süre kendi çöp kutusunda tutar.</item>
         <item quantity="other">%d öğe buluttan silinecek. Çoğu bulut silinenleri bir süre kendi çöp kutusunda tutar.</item>

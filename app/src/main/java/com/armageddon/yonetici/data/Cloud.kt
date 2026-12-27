@@ -38,15 +38,15 @@ class HttpFail(val code: Int, val text: String) : IOException("HTTP $code" + bri
 /** Geçerli erişim anahtarını verir. [fresh] doğruysa saklanan geçersiz sayılır ve yenisi alınır. */
 fun interface Tokens { fun get(fresh: Boolean): String }
 
-private val JSON = "application/json; charset=utf-8".toMediaType()
-private val BYTES = "application/octet-stream".toMediaType()
+internal val JSON = "application/json; charset=utf-8".toMediaType()
+internal val BYTES = "application/octet-stream".toMediaType()
 /** Drive 256 KB, OneDrive 320 KB'nin katını ister; 5 MB ikisine de uyar. */
 private const val CHUNK = 5 * 1024 * 1024
-private fun JSONObject.body() = toString().toRequestBody(JSON)
-private fun time(s: String?): Long = runCatching { Instant.parse(s).toEpochMilli() }.recoverCatching { ZonedDateTime.parse(s).toInstant().toEpochMilli() }.getOrDefault(0)
-private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
-private fun parent(p: String) = p.substringBeforeLast('/').ifEmpty { "/" }
-private fun last(p: String) = p.substringAfterLast('/')
+internal fun JSONObject.body() = toString().toRequestBody(JSON)
+internal fun time(s: String?): Long = runCatching { Instant.parse(s).toEpochMilli() }.recoverCatching { ZonedDateTime.parse(s).toInstant().toEpochMilli() }.getOrDefault(0)
+internal fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+internal fun parent(p: String) = p.substringBeforeLast('/').ifEmpty { "/" }
+internal fun last(p: String) = p.substringAfterLast('/')
 /** Adında "/" gibi klasör ayıracı olan bulut dosyası yolları bozmasın. */
 private fun tame(n: String) = n.map { if (it == '/' || it == '\\' || it < ' ') '_' else it }.joinToString("").let { if (it.isBlank() || it == "." || it == "..") "_" else it }
 
@@ -73,14 +73,19 @@ abstract class HttpFs(private val http: OkHttpClient, private val tokens: Tokens
     protected fun nap(ms: Long) = try { Thread.sleep(ms) } catch (e: InterruptedException) { throw InterruptedIOException() }
     private fun fail(code: Int, text: String): IOException = when {
         code == 401 -> AuthException()
+        // Hesap bağlı ama istenen izin verilmemiş.
+        code == 403 && ("ACCESS_TOKEN_SCOPE_INSUFFICIENT" in text || "\"insufficientPermissions\"" in text) -> Reconnect()
+        code == 403 && RIGHTS.any { it in text } -> NoRight()
         code == 507 || listOf("storageQuotaExceeded", "insufficient_space", "quotaLimitReached", "storage_limit_exceeded").any { it in text } -> CloudFull()
         code == 404 || (code == 409 && "not_found" in text) -> FileNotFoundException("HTTP $code")
         else -> HttpFail(code, text)
     }
 
+    private companion object { val RIGHTS = listOf("insufficientFilePermissions", "insufficientParentPermissions", "cannotDownloadFile", "cannotCopyFile", "cannotMoveTrashedItem", "teamDrivesFolderMoveInNotSupported", "teamDriveMembershipRequired", "fileOwnerNotMemberOfTeamDrive") }
+
     private class Broken(val real: IOException) : Exception()
-    /** Bağlantı koparsa indirme kaldığı bayttan sürer. Diske yazma hatası ya da iptal ise hemen dışarı çıkar. */
-    protected fun pull(out: OutputStream, auth: Boolean = true, make: () -> Request) {
+    /** Bağlantı koparsa indirme kaldığı bayttan sürer ([resume]). Diske yazma hatası ya da iptal ise hemen dışarı çıkar. */
+    protected fun pull(out: OutputStream, auth: Boolean = true, resume: Boolean = true, make: () -> Request) {
         var done = 0L; var tries = 0; val b = ByteArray(1 shl 16)
         while (true) {
             try {
@@ -93,7 +98,7 @@ abstract class HttpFs(private val http: OkHttpClient, private val tokens: Tokens
                     while (true) { val n = read(); if (n < 0) break; out.write(b, 0, n); done += n; tries = 0 }
                 }
                 return
-            } catch (e: Broken) { if (++tries > 5) throw e.real; nap(1000L * tries) }
+            } catch (e: Broken) { if (++tries > 5 || (done > 0 && !resume)) throw e.real; nap(1000L * tries) }
         }
     }
 
@@ -185,7 +190,8 @@ class WebDavFs(http: OkHttpClient, address: String, user: String, password: Stri
 
 /** Dosyaları yolla değil kimlikle bulan bulutlar. [ids] yol → kimlik; ekranlar arasında saklanır. */
 abstract class IdFs(http: OkHttpClient, tokens: Tokens, private val ids: MutableMap<String, String>) : HttpFs(http, tokens) {
-    protected class Found(val id: String, val item: RemoteItem)
+    /** [own]: kısayolsa kısayolun kendi kimliği, [id] ise gösterdiği dosya. */
+    protected class Found(val id: String, val item: RemoteItem, val own: String = id)
     protected abstract fun root(): String
     protected abstract fun children(id: String): List<Found>
     private fun id(path: String): String {
@@ -200,52 +206,16 @@ abstract class IdFs(http: OkHttpClient, tokens: Tokens, private val ids: Mutable
             // Bu bulutlarda aynı klasörde aynı adlı iki dosya olabilir; ikincisi numarayla gösterilir.
             val n = tame(f.item.name); var name = n; var k = 2
             while (!taken.add(name)) name = if ('.' in n && !f.item.isDir) "${n.substringBeforeLast('.')} (${k++}).${n.substringAfterLast('.')}" else "$n (${k++})"
-            ids["$p/$name"] = f.id; out += f.item.copy(name = name)
+            ids["$p/$name"] = f.id; if (f.own != f.id) ids["$p/$name\u0000"] = f.own else ids.remove("$p/$name\u0000"); out += f.item.copy(name = name)
         }
         return out
     }
     /** Saklanan kimlik eskidiyse (dosya başka yerden silinip yeniden açıldıysa) bir kez baştan aranır. */
     protected fun <T> at(path: String, f: (String) -> T): T = try { f(id(path)) } catch (e: FileNotFoundException) { ids.clear(); f(id(path)) }
     override fun list(path: String): List<RemoteItem> = try { read(path) } catch (e: FileNotFoundException) { ids.clear(); read(path) }
-    protected fun forget(path: String) { ids.keys.removeAll { it == path || it.startsWith("$path/") } }
+    protected fun forget(path: String) { ids.keys.removeAll { it == path || it == "$path\u0000" || it.startsWith("$path/") } }
+    protected fun ownId(path: String): String? = ids["$path\u0000"]
     protected fun know(path: String, id: String) { ids[path] = id }
-}
-
-/** Google Drive, yalnız "drive.file" izniyle: uygulama yalnız kendi yüklediklerini görür ve hepsi "Armageddon" klasöründe durur. */
-class DriveFs(http: OkHttpClient, tokens: Tokens, ids: MutableMap<String, String>, private val api: String = "https://www.googleapis.com") : IdFs(http, tokens, ids) {
-    private val files = "$api/drive/v3/files"
-    private fun search(q: String, page: String?) = json(Request.Builder().url(files.toHttpUrl().newBuilder().addQueryParameter("q", q).addQueryParameter("spaces", "drive").addQueryParameter("pageSize", "1000")
-        .addQueryParameter("orderBy", "createdTime").addQueryParameter("fields", "nextPageToken,files(id,name,mimeType,size,modifiedTime)").apply { if (page != null) addQueryParameter("pageToken", page) }.build()).build())
-    override fun root(): String = search("name = '$HOME' and mimeType = '$DIR' and 'root' in parents and trashed = false", null).getJSONArray("files").objects().firstOrNull()?.getString("id") ?: make(HOME, null)
-    private fun make(name: String, parent: String?, type: String = DIR) = json(Request.Builder().url("$files?fields=id").post(JSONObject().put("name", name).put("mimeType", type).apply { if (parent != null) put("parents", JSONArray().put(parent)) }.body()).build()).getString("id")
-    override fun children(id: String): List<Found> {
-        val out = ArrayList<Found>(); var page: String? = null
-        do {
-            val o = search("'$id' in parents and trashed = false", page)
-            o.getJSONArray("files").objects().forEach { f ->
-                val type = f.optString("mimeType"); val dir = type == DIR
-                // Google Dokümanlar dosya olarak indirilemez.
-                if (dir || !type.startsWith("application/vnd.google-apps")) out += Found(f.getString("id"), RemoteItem(f.getString("name"), dir, f.optString("size").toLongOrNull() ?: 0, time(f.optString("modifiedTime"))))
-            }
-            page = o.optString("nextPageToken").ifEmpty { null }
-        } while (page != null)
-        return out
-    }
-    override fun download(path: String, out: OutputStream) = at(path) { id -> pull(out) { Request.Builder().url("$files/$id?alt=media").build() } }
-    override fun upload(path: String, input: InputStream, size: Long) {
-        if (size == 0L) return at(parent(path)) { know(path, make(last(path), it, "application/octet-stream")) }
-        val to = at(parent(path)) { id ->
-            send(Request.Builder().url("$api/upload/drive/v3/files?uploadType=resumable&fields=id").header("X-Upload-Content-Length", "$size")
-                .post(JSONObject().put("name", last(path)).put("parents", JSONArray().put(id)).body()).build()).use { it.header("Location") ?: throw IOException("Drive") }
-        }
-        fun sent(r: Response) = r.use { if (it.code != 308) it.body?.string()?.let { t -> runCatching { know(path, JSONObject(t).getString("id")) } } }
-        pieces(input, size, { b, off, n, pos -> sent(send(Request.Builder().url(to).header("Content-Range", "bytes $pos-${pos + n - 1}/$size").put(b.toRequestBody(BYTES, off, n)).build())) }) {
-            send(Request.Builder().url(to).header("Content-Range", "bytes */$size").put(ByteArray(0).toRequestBody(BYTES)).build()).use { if (it.code == 308) it.header("Range")?.substringAfter('-')?.toLongOrNull()?.plus(1) ?: 0 else size }
-        }
-    }
-    override fun mkdir(path: String) { at(parent(path)) { know(path, make(last(path), it)) } }
-    override fun delete(path: String, isDir: Boolean) { at(path) { quiet(Request.Builder().url("$files/$it?fields=id").patch(JSONObject().put("trashed", true).body()).build()) }; forget(path) }
-    private companion object { const val HOME = "Armageddon"; const val DIR = "application/vnd.google-apps.folder" }
 }
 
 class BoxFs(http: OkHttpClient, tokens: Tokens, ids: MutableMap<String, String>, private val api: String = "https://api.box.com/2.0", private val up: String = "https://upload.box.com/api/2.0") : IdFs(http, tokens, ids) {

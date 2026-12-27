@@ -37,7 +37,8 @@ class GoogleTrouble(val code: Int) : IOException("Google $code")
 class Clouds(private val c: Context, private val store: ServerStore, private val ids: Ids = Ids()) {
     /** Uygulamayı bulut hizmetlerine tanıtan kimlikler; boş olan hizmet ekranda çıkmaz. */
     class Ids(val google: Boolean = BuildConfig.GOOGLE_DRIVE, val dropbox: String = BuildConfig.DROPBOX_KEY, val onedrive: String = BuildConfig.ONEDRIVE_ID, val box: String = BuildConfig.BOX_ID, val boxSecret: String = BuildConfig.BOX_SECRET,
-        val dropboxApi: String = "https://api.dropboxapi.com", val microsoft: String = "https://login.microsoftonline.com", val graph: String = "https://graph.microsoft.com", val boxApi: String = "https://api.box.com")
+        val dropboxApi: String = "https://api.dropboxapi.com", val microsoft: String = "https://login.microsoftonline.com", val graph: String = "https://graph.microsoft.com", val boxApi: String = "https://api.box.com",
+        val drive: String = "https://www.googleapis.com", val driveToken: ((String) -> String)? = null)
 
     private class Way(val login: String, val token: String, val id: String, val secret: String = "", val scope: String = "", val more: Map<String, String> = emptyMap())
     private fun way(p: Protocol) = when (p) {
@@ -54,7 +55,7 @@ class Clouds(private val c: Context, private val store: ServerStore, private val
     private val paths = ConcurrentHashMap<String, MutableMap<String, String>>()
     fun open(s: Server): RemoteFs = when (s.protocol) {
         Protocol.WEBDAV -> WebDavFs(http, s.host, s.user, s.password)
-        Protocol.GDRIVE -> DriveFs(http, { googleToken(s.user, it) }, paths.getOrPut(s.id) { ConcurrentHashMap() })
+        Protocol.GDRIVE -> DriveFs(http, { ids.driveToken?.invoke(s.user) ?: googleToken(s.user, it) }, paths.getOrPut(s.id) { ConcurrentHashMap() }, ids.drive)
         Protocol.BOX -> BoxFs(http, tokens(s), paths.getOrPut(s.id) { ConcurrentHashMap() }, "${ids.boxApi}/2.0")
         Protocol.DROPBOX -> DropboxFs(http, tokens(s), "${ids.dropboxApi}/2")
         Protocol.ONEDRIVE -> OneDriveFs(http, tokens(s), "${ids.graph}/v1.0")
@@ -162,10 +163,15 @@ class Clouds(private val c: Context, private val store: ServerStore, private val
     fun stop() { round++; state.value = State.Idle }
 
     // ---- Google: telefondaki hesaplar, Play hizmetleri üzerinden
-    fun googleRequest(mail: String): AuthorizationRequest = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE))).setAccount(Account(mail, "com.google")).build()
+    /** [mail] boşsa hesabı Play hizmetleri sorar. */
+    fun googleRequest(mail: String): AuthorizationRequest = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(DRIVE))).apply { if (mail.isNotEmpty()) setAccount(Account(mail, "com.google")) }.build()
+    /** Kullanıcı izin ekranında Drive kutusunu işaretlemeden geçmiş olabilir. */
+    fun allowed(r: com.google.android.gms.auth.api.identity.AuthorizationResult) = r.accessToken != null && DRIVE in r.grantedScopes
+    /** Anahtarın hangi hesaba ait olduğunu Drive'dan öğrenir. */
+    fun googleMail(token: String): String = DriveFs(http, { token }, ConcurrentHashMap(), ids.drive).quota().mail.ifEmpty { throw IOException("Google") }
     private fun googleToken(mail: String, fresh: Boolean): String = try {
         val g = Identity.getAuthorizationClient(c)
-        fun ask() = Tasks.await(g.authorize(googleRequest(mail)), 45, TimeUnit.SECONDS).let { if (it.hasResolution()) throw Reconnect(); it.accessToken ?: throw Reconnect() }
+        fun ask() = Tasks.await(g.authorize(googleRequest(mail)), 45, TimeUnit.SECONDS).let { if (it.hasResolution() || !allowed(it)) throw Reconnect(); it.accessToken!! }
         val t = ask()
         if (!fresh) t else { Tasks.await(g.clearToken(ClearTokenRequest.builder().setToken(t).build()), 20, TimeUnit.SECONDS); ask() }
     } catch (e: ExecutionException) { throw trouble(e.cause) } catch (e: java.util.concurrent.TimeoutException) { throw java.net.SocketTimeoutException() }
@@ -174,7 +180,7 @@ class Clouds(private val c: Context, private val store: ServerStore, private val
     companion object {
         /** Giriş bitince tarayıcının döneceği adres; hizmetlere aynen böyle kaydedilir. */
         const val BACK = "com.armageddon.yonetici://bulut"
-        private const val DRIVE = "https://www.googleapis.com/auth/drive.file"
+        private const val DRIVE = "https://www.googleapis.com/auth/drive"
         private const val B64 = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
 
         fun davAddress(raw: String, nextcloud: Boolean): String {

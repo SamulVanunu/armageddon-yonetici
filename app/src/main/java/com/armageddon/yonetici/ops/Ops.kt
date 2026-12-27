@@ -88,6 +88,7 @@ class Ops(private val app: App) {
         is NotInstallable -> app.loc.getString(R.string.install_unreadable)
         is NotOurs -> app.loc.getString(R.string.update_not_ours)
         is com.armageddon.yonetici.data.CloudFull -> app.loc.getString(R.string.err_cloud_full)
+        is com.armageddon.yonetici.data.NoRight -> app.loc.getString(R.string.err_no_right)
         is com.armageddon.yonetici.data.Reconnect -> app.loc.getString(R.string.err_reconnect)
         is com.armageddon.yonetici.data.GoogleTrouble -> app.loc.getString(R.string.err_google) + " (${e.code})"
         is java.io.FileNotFoundException -> app.loc.getString(R.string.err_gone)

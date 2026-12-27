@@ -93,7 +93,7 @@ fun Box2(title: String, onClose: () -> Unit, ok: @Composable () -> Unit, cancel:
 }
 
 @Composable
-private fun NameDialog(title: String, initial: String, selectBase: Boolean, okText: String, dir: File?, onClose: () -> Unit, onOk: (String) -> Unit) {
+fun NameDialog(title: String, initial: String, selectBase: Boolean, okText: String, dir: File?, onClose: () -> Unit, taken: Set<String> = emptySet(), onOk: (String) -> Unit) {
     val end = if (selectBase && initial.lastIndexOf('.') > 0) initial.lastIndexOf('.') else initial.length
     var v by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, end))) }
     val f = remember { FocusRequester() }
@@ -102,6 +102,7 @@ private fun NameDialog(title: String, initial: String, selectBase: Boolean, okTe
     val error = when {
         name.isEmpty() -> null
         !isValidName(name) -> stringResource(R.string.bad_name)
+        name != initial && name in taken -> stringResource(R.string.err_exists)
         dir != null && !name.equals(initial, true) && File(dir, name).exists() -> stringResource(R.string.err_exists)
         else -> null
     }

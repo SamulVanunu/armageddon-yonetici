@@ -62,11 +62,13 @@ enum class Dav(val label: String) { NEXTCLOUD("Nextcloud"), YANDEX("Yandex Disk"
 
 /** Neyin ekleneceği sorulur: bulut hizmetleri, sonra bilgisayar ve sunucular. */
 @Composable
-fun AddBox(offered: List<Protocol>, onClose: () -> Unit, onLogin: (Protocol) -> Unit, onDav: (Dav) -> Unit, onServer: () -> Unit) = Box2(stringResource(R.string.add_account), onClose, {}) {
+fun AddBox(offered: List<Protocol>, onClose: () -> Unit, onLogin: (Protocol) -> Unit, onDav: (Dav) -> Unit, picker: (() -> Unit)? = null, onServer: () -> Unit) = Box2(stringResource(R.string.add_account), onClose, {}) {
     @Composable fun row(title: String, sub: String?, server: Boolean = false, go: () -> Unit) = Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onClose(); go() }.heightIn(min = 54.dp).padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(if (server) Icons.Outlined.Dns else Icons.Outlined.Cloud, null, Modifier.padding(end = 16.dp).size(24.dp), tint = ak.blueText)
         Column(Modifier.weight(1f)) { Text(title, color = ak.text, fontSize = 17.sp, lineHeight = 22.sp); if (sub != null) Text(sub, color = ak.dim, fontSize = 14.sp, lineHeight = 19.sp) }
     }
+    // Uygulama Google'a kaydedilene kadar Drive, telefondaki Drive uygulaması üzerinden kullanılır.
+    if (picker != null && Protocol.GDRIVE !in offered) row(Protocol.GDRIVE.label, stringResource(R.string.drive_by_app)) { picker() }
     offered.forEach { p -> row(p.label, if (p == Protocol.GDRIVE) stringResource(R.string.cloud_drive_sub) else null) { onLogin(p) } }
     row(Dav.NEXTCLOUD.label, null) { onDav(Dav.NEXTCLOUD) }
     row(Dav.YANDEX.label, null) { onDav(Dav.YANDEX) }
@@ -115,21 +117,25 @@ fun DavBox(vm: Vm, kind: Dav, old: Server?, onClose: () -> Unit, onDone: (Server
 fun rememberCloudLogin(vm: Vm, onDone: (Server) -> Unit): (Protocol) -> Unit {
     val c = LocalContext.current; val clouds = vm.app.clouds; val tv = LocalTv.current; var mail by remember { mutableStateOf("") }
     val noBrowser = stringResource(R.string.no_browser); val fail = { t: Throwable? -> vm.ops.say(vm.ops.errorText(t ?: java.io.IOException("Google"))) }
-    val saved = { onDone(clouds.add(Protocol.GDRIVE, mail, "")) }
+    val scope = rememberCoroutineScope()
+    // Hesabı Play hizmetleri sorduysa e-posta Drive'dan öğrenilir.
+    val saved = { r: com.google.android.gms.auth.api.identity.AuthorizationResult -> if (!clouds.allowed(r)) vm.ops.say(vm.app.loc.getString(R.string.drive_not_allowed)) else if (mail.isNotEmpty()) onDone(clouds.add(Protocol.GDRIVE, mail, "")) else { scope.launch { withContext(Dispatchers.IO) { runCatching { clouds.googleMail(r.accessToken!!) } }.onSuccess { onDone(clouds.add(Protocol.GDRIVE, it, "")) }.onFailure { fail(it) } }; Unit } }
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
-        if (r.resultCode == Activity.RESULT_OK) runCatching { Identity.getAuthorizationClient(c).getAuthorizationResultFromIntent(r.data) }.onSuccess { if (it.accessToken != null) saved() else fail(null) }.onFailure { fail(clouds.trouble(it)) }
+        if (r.resultCode == Activity.RESULT_OK) runCatching { Identity.getAuthorizationClient(c).getAuthorizationResultFromIntent(r.data) }.onSuccess { saved(it) }.onFailure { fail(clouds.trouble(it)) }
     }
+    val ask = { Identity.getAuthorizationClient(c).authorize(clouds.googleRequest(mail)).addOnSuccessListener { a ->
+        if (!a.hasResolution()) saved(a) else runCatching { consent.launch(IntentSenderRequest.Builder(a.pendingIntent!!.intentSender).build()) }.onFailure { fail(it) }
+    }.addOnFailureListener { fail(clouds.trouble(it)) }; Unit }
+    // Hesap seçicisi olmayan cihazda (bazı TV'ler) hesabı izin ekranı sorar.
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         mail = r.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME) ?: return@rememberLauncherForActivityResult
-        Identity.getAuthorizationClient(c).authorize(clouds.googleRequest(mail)).addOnSuccessListener { a ->
-            if (!a.hasResolution()) saved() else runCatching { consent.launch(IntentSenderRequest.Builder(a.pendingIntent!!.intentSender).build()) }.onFailure { fail(it) }
-        }.addOnFailureListener { fail(clouds.trouble(it)) }
+        ask()
     }
     val state by clouds.state.collectAsState()
     LaunchedEffect(state) { when (val s = state) { is Clouds.State.Done -> { clouds.stop(); onDone(s.server) }; is Clouds.State.Failed -> { clouds.stop(); fail(s.why) }; else -> {} } }
     LoginBox(state) { clouds.stop() }
     return { p ->
-        if (p == Protocol.GDRIVE) runCatching { pick.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null)) }.onFailure { vm.ops.say(vm.app.loc.getString(R.string.err_google)) }
+        if (p == Protocol.GDRIVE) runCatching { pick.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null)) }.onFailure { mail = ""; ask() }
         else if (tv && clouds.byCode(p)) clouds.beginCode(p)
         else runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, clouds.begin(p)).addCategory(Intent.CATEGORY_BROWSABLE)) }.onFailure { vm.ops.say(noBrowser) }
     }

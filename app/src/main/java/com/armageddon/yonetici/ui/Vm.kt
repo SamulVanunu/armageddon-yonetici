@@ -94,6 +94,8 @@ class BrowserTab(path: String) {
     val history = mutableStateListOf<String>()
 }
 data class Clip(val files: List<File>, val cut: Boolean)
+/** Bulutun içinde kopyalanacak ya da taşınacak öğeler; yalnız aynı hesapta yapıştırılır. */
+data class CloudClip(val server: String, val dir: String, val items: List<com.armageddon.yonetici.data.RemoteItem>, val cut: Boolean)
 /** "Yer seç" denince hedef klasör açılana kadar bekleyen çıkarma işi. */
 /** Kullanıcı klasörleri gezip bir yer seçerken altta duran çubuk. */
 class PlaceJob(@param:StringRes val text: Int, val run: (String) -> Unit)
@@ -115,6 +117,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
     var dialog by mutableStateOf<Dialog?>(null)
     var updateOpen by mutableStateOf(false)
     var clip by mutableStateOf<Clip?>(null)
+    var cloudClip by mutableStateOf<CloudClip?>(null)
     var extractJob by mutableStateOf<ExtractJob?>(null)
     var placeJob by mutableStateOf<PlaceJob?>(null)
     /** Yakındaki cihaza gönderilmek üzere seçilenler. */
@@ -269,13 +272,20 @@ class Vm(application: Application) : AndroidViewModel(application) {
 
     // İşlemler
     fun toClipboard(items: List<FileItem>, cut: Boolean) {
-        clip = Clip(files(items), cut)
+        clip = Clip(files(items), cut); cloudClip = null
         clearSelection()
         if (screen != Screen.Browser && screen !is Screen.Remote) openFolder(internalRoot)
     }
 
     /** Dosyalar kopyalanmış sayılır, hesap ve klasör seçilince oraya yüklenir. */
-    fun toCloud(items: List<FileItem>) { clip = Clip(files(items), false); clearSelection(); open(Screen.Network) }
+    fun toCloud(items: List<FileItem>) { clip = Clip(files(items), false); cloudClip = null; clearSelection(); open(Screen.Network) }
+
+    /** Android'in dosya seçicisinden gelenler İndirilenler'e kaydedilir. */
+    fun fetchPicked(uris: List<android.net.Uri>) { val d = File(internalRoot, "Download"); ops.run(R.string.op_downloading, { _: Unit -> Msg(app.loc.getString(R.string.downloaded, d.name)) }) { p -> com.armageddon.yonetici.data.Picked.fetch(app, uris, d, p) } }
+    fun sendPicked(f: File, to: android.net.Uri) = ops.run(R.string.op_uploading, { _: Unit -> Msg(app.loc.getString(R.string.picker_saved, f.name)) }) { p -> com.armageddon.yonetici.data.Picked.send(app, f, to, p) }
+
+    /** Google belgesi kendi uygulamasında, yoksa tarayıcıda açılır. */
+    fun openLink(url: String) { runCatching { app.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url).also { require(it.scheme == "https") }).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { say(R.string.open_link_tv) } }
 
     /** Buluttaki dosyayı geçici olarak indirip gösterir. Büyük dosya önce telefona indirilmelidir. */
     fun peekRemote(s: Server, path: String, item: com.armageddon.yonetici.data.RemoteItem) {

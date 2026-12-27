@@ -253,12 +253,72 @@ class ScreensTest {
     private fun account(p: com.armageddon.yonetici.data.Protocol, n: String, u: String, h: String = "") = com.armageddon.yonetici.data.Server(name = n, protocol = p, host = h, port = p.port, path = "/", user = u, password = "x")
     private val accounts get() = run { listOf(account(com.armageddon.yonetici.data.Protocol.GDRIVE, "Google Drive", "ayse.yilmaz@example.com"), account(com.armageddon.yonetici.data.Protocol.WEBDAV, "Yandex Disk", "ayse.yilmaz", "https://webdav.yandex.com"), account(com.armageddon.yonetici.data.Protocol.SMB, "Ev bilgisayarı", "ayse", "192.168.1.12")) }
     private val offers get() = com.armageddon.yonetici.data.Protocol.entries.filter { it.cloud && it != com.armageddon.yonetici.data.Protocol.WEBDAV }
-    @Test fun cloudAccounts() { var o: com.armageddon.yonetici.data.Server? = null; show { NetworkContent(accounts, 0, {}, {}, { o = it }, {}, {}, {}) }; shot("80_bulut"); rule.onNodeWithText("ayse.yilmaz@example.com").performClick(); assertEquals("Google Drive", o!!.name) }
-    @Test fun cloudUpload() { show { NetworkContent(accounts, 3, {}, {}, {}, {}, {}, {}) }; rule.onNodeWithText("3 öğe yüklenecek. Hesabı seç.").assertExists(); shot("80_bulut_yukle") }
-    @Test fun cloudEmpty() { show { NetworkContent(emptyList(), 0, {}, {}, {}, {}, {}, {}) }; shot("80_bulut_bos") }
-    @Test fun cloudAdd() { var p: com.armageddon.yonetici.data.Protocol? = null; show { AddBox(offers, {}, { p = it }, {}, {}) }; shot("81_bulut_ekle"); rule.onNodeWithText("Dropbox").performClick(); assertEquals(com.armageddon.yonetici.data.Protocol.DROPBOX, p) }
-    @Test @Config(fontScale = 1.5f, qualifiers = "tr-w360dp-h740dp-xhdpi") fun cloudAddBig() { show { AddBox(offers, {}, {}, {}, {}) }; shot("81_bulut_ekle_buyuk") }
-    @Test @Config(qualifiers = TVQ) fun cloudTv() { tv { TvFrame(vm.apply { tvGo(Tab.HOME, Screen.Network) }) { NetworkContent(accounts, 0, {}, {}, {}, {}, {}, {}) } }; rule.waitForIdle(); shot("83_bulut_tv") }
+    @Test fun cloudAccounts() { var o: com.armageddon.yonetici.data.Server? = null; show { NetworkContent(accounts, 0, {}, {}, { o = it }, {}, {}) {} }; shot("80_bulut"); rule.onNodeWithText("ayse.yilmaz@example.com").performClick(); assertEquals("Google Drive", o!!.name) }
+    @Test fun cloudUpload() { show { NetworkContent(accounts, 3, {}, {}, {}, {}, {}) {} }; rule.onNodeWithText("3 öğe yüklenecek. Hesabı seç.").assertExists(); shot("80_bulut_yukle") }
+    @Test fun cloudEmpty() { show { NetworkContent(emptyList(), 0, {}, {}, {}, {}, {}) {} }; shot("80_bulut_bos") }
+    @Test fun cloudAdd() { var p: com.armageddon.yonetici.data.Protocol? = null; show { AddBox(offers, {}, { p = it }, {}) {} }; shot("81_bulut_ekle"); rule.onNodeWithText("Dropbox").performClick(); assertEquals(com.armageddon.yonetici.data.Protocol.DROPBOX, p) }
+    @Test @Config(fontScale = 1.5f, qualifiers = "tr-w360dp-h740dp-xhdpi") fun cloudAddBig() { show { AddBox(offers, {}, {}, {}) {} }; shot("81_bulut_ekle_buyuk") }
+    @Test @Config(qualifiers = TVQ) fun cloudTv() { tv { TvFrame(vm.apply { tvGo(Tab.HOME, Screen.Network) }) { NetworkContent(accounts, 0, {}, {}, {}, {}, {}) {} } }; rule.waitForIdle(); shot("83_bulut_tv") }
+    // --- Google Drive: bütün dosyalar ---
+    private fun ri(n: String, d: Boolean = false, z: Long = 0, ext: String = "", link: String? = null, file: Boolean = true) = com.armageddon.yonetici.data.RemoteItem(n, d, z, 1_766_000_000_000, ext, link, file)
+    private val mine get() = listOf(ri("Aile fotoğrafları", true), ri("Fatura ve sözleşmeler", true), ri("Bütçe 2026", ext = ".xlsx", link = "https://docs.google.com/x"), ri("Kira sözleşmesi.pdf", z = 1_240_000), ri("Köy düğünü.mp4", z = 842_000_000))
+    private val quota get() = com.armageddon.yonetici.data.Quota("ayse.yilmaz@example.com", 9_878_424_780, 16_106_127_360, 0, true)
+    private val noActs get() = CloudActions({}, {}, {}, {}, {}, {})
+    @Composable private fun Drive(sel: Set<String> = emptySet(), clip: Boolean = false) = Column(Modifier.fillMaxSize()) { TopBar(if (sel.isEmpty()) "Google Drive" else "${sel.size} Seçildi", {}); DriveHead("ayse.yilmaz@example.com", quota, "/mine") {}
+        Column(Modifier.weight(1f)) { mine.forEach { x -> RemoteRow(x, sel.isNotEmpty(), x.name in sel, {}, {}, {}) } }
+        if (sel.isNotEmpty()) CloudSelectionBar(mine.filter { it.name in sel }, true, noActs) else if (clip) PasteBar(2, true, {}) {} }
+    @Test fun driveList() { show { Drive() }; rule.onNodeWithText("Benimle paylaşılanlar").assertExists(); shot("85_drive") }
+    @Test fun driveSelect() { show { Drive(setOf("Bütçe 2026", "Köy düğünü.mp4")) }; shot("85_drive_secim") }
+    @Test fun driveMove() { show { Drive(clip = true) }; shot("85_drive_tasi") }
+    @Test @Config(fontScale = 1.5f, qualifiers = "tr-w360dp-h740dp-xhdpi") fun driveBig() { show { Drive(setOf("Bütçe 2026")) }; shot("85_drive_buyuk") }
+    @Test @Config(qualifiers = TVQ) fun driveTv() { tv { TvFrame(vm.apply { tvGo(Tab.HOME, Screen.Network) }) { Drive() } }; rule.waitForIdle(); shot("85_drive_tv") }
+    @Test fun driveMenu() { var got = ""; show { CloudMenuSheet(mine[2], true, CloudActions({ got = "kopya" }, {}, {}, {}, {}, { got = it })) {} }; rule.waitForIdle(); shot("86_drive_menu"); rule.onNodeWithText("Google'da aç").performClick(); assertEquals("https://docs.google.com/x", got) }
+    @Test @Config(qualifiers = TVQ) fun driveMenuTv() { tv { CloudMenuSheet(mine[3], true, noActs) {} }; rule.waitForIdle(); shot("86_drive_menu_tv") }
+    @Test fun pickerRow() { var n = 0; show { NetworkContent(accounts, 0, {}, {}, {}, {}, {}, { n++ }) {} }; rule.onNodeWithText("Başka uygulamadan dosya al").performClick(); assertEquals(1, n); shot("87_secici") }
+    @Test fun pickerEmpty() { show { NetworkContent(emptyList(), 0, {}, {}, {}, {}, {}, {}) {} }; rule.onNodeWithText("Başka uygulamadan dosya al").assertExists(); shot("87_secici_bos") }
+    @Test fun addByApp() { var n = 0; show { AddBox(emptyList(), {}, {}, {}, { n++ }) {} }; shot("88_ekle_drive"); rule.onNodeWithText("Google Drive").performClick(); assertEquals(1, n) }
+    /** Dosya seçicisinden gelen belge İndirilenler'e bozulmadan kaydedilir; yazılırken kesilirse yarım dosya kalmaz. */
+    @Test fun pickedFiles() {
+        val u = android.net.Uri.parse("content://deneme/1"); val sh = org.robolectric.Shadows.shadowOf(app.contentResolver); val b = ByteArray(300_000) { it.toByte() }; sh.registerInputStream(u, b.inputStream()); val d = File(root, "Download")
+        com.armageddon.yonetici.data.Picked.fetch(app, listOf(u), d, Progress()); assertArrayEquals(b, d.listFiles()!!.single { it.name.startsWith("dosya") }.readBytes())
+        sh.registerInputStream(u, b.inputStream()); val p = Progress().apply { cancelled = true }; assertTrue(runCatching { com.armageddon.yonetici.data.Picked.fetch(app, listOf(u), d, p) }.isFailure); assertTrue(d.list()!!.none { it.endsWith(".part") })
+        val o = java.io.ByteArrayOutputStream(); sh.registerOutputStream(u, o); val f = File(root, "Download/gonder.bin").apply { writeBytes(b) }; com.armageddon.yonetici.data.Picked.send(app, f, u, Progress()); assertArrayEquals(b, o.toByteArray())
+    }
+    /** Gerçek ekran, sahte Drive sunucusu: iki hesap, bölümler, ad değiştirme, taşıma, kopyalama, indirme, yükleme, silme. */
+    private fun driveApp(tv: Boolean, go: (Map<String, Fake>) -> Unit) {
+        val names = listOf("ayse@example.com", "is@example.com"); val webs = names.associateWith { okhttp3.mockwebserver.MockWebServer() }
+        val fakes = names.associateWith { n -> Fake(com.armageddon.yonetici.data.Protocol.GDRIVE).also { f -> webs[n]!!.dispatcher = f; webs[n]!!.start(); f.base = webs[n]!!.url("/") } }
+        // İki hesabın istekleri anahtarına göre kendi sunucusuna gider.
+        val front = okhttp3.mockwebserver.MockWebServer(); front.dispatcher = object : okhttp3.mockwebserver.Dispatcher() { override fun dispatch(r: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse = fakes.values.first { "Bearer " + it.token == r.getHeader("Authorization") }.dispatch(r) }; front.start()
+        fakes.values.forEachIndexed { i, f -> f.token = "hesap$i"; f.base = front.url("/") }
+        val c = com.armageddon.yonetici.data.Clouds(app, app.servers, com.armageddon.yonetici.data.Clouds.Ids(true, drive = front.url("/").toString().trimEnd('/')) { fakes[it]!!.token })
+        App::class.java.getDeclaredField("clouds\$delegate").apply { isAccessible = true }.set(app, lazyOf(c)); names.forEach { c.add(com.armageddon.yonetici.data.Protocol.GDRIVE, it, "") }
+        try { go(fakes) } finally { app.servers.list().forEach(app.servers::remove); front.shutdown(); webs.values.forEach { it.shutdown() } }
+    }
+    private fun see(t: String) = until { rule.onAllNodesWithText(t).fetchSemanticsNodes().isNotEmpty() }
+    private fun tap(t: String) { see(t); rule.onAllNodesWithText(t).let { it[it.fetchSemanticsNodes().size - 1] }.performClick(); rule.waitForIdle() }
+    private fun settled() { until { vm.ops.state.value == null }; rule.waitForIdle() }
+    private fun menuOf(t: String) { see(t); rule.onNodeWithContentDescription(app.loc.getString(R.string.more_for, t)).performClick(); rule.waitForIdle() }
+    @Test fun driveWhole() = driveApp(false) { all ->
+        val f = all["ayse@example.com"]!!; val o = all["is@example.com"]!!; val t = f.put("Tatil", "root", true); f.put("Arşiv", "root", true); f.put("not.txt", t.id, false, "selam".toByteArray()); f.put("rapor.pdf", "root", false, ByteArray(5000)); f.put("Ortak iş", "yok", true).shared = true; o.put("İş dosyası.docx", "root", false, ByteArray(9)); f.put("Dükkân", "", true).also { f.drives[it.id] = it.name }
+        start(); rule.runOnIdle { vm.open(Screen.Network) }; see("ayse@example.com"); rule.onNodeWithText("is@example.com").assertExists(); tap("ayse@example.com")
+        see("Arşiv"); see("9,2 GB / 15 GB"); see("Ortak Drive'lar"); assertTrue(rule.onAllNodesWithText("İş dosyası.docx").fetchSemanticsNodes().isEmpty()); shot("89_drive_canli")
+        tap("Benimle paylaşılanlar"); see("Ortak iş"); tap("Ortak Drive'lar"); see("Dükkân"); tap("Drive'ım")
+        // Yazı kutulu pencere bu ortamda çalışmıyor; ad değiştirme ve yeni klasör sunucu testinde ve emülatörde denenir.
+        menuOf("rapor.pdf"); shot("89_drive_canli_menu"); rule.onNodeWithText("Ad değiştir").assertExists(); tap("Kopyala"); rule.runOnIdle { vm.cloudClip = null }
+        rule.runOnIdle { f.at("/rapor.pdf")!!.name = "yeni.pdf"; vm.ops.version.value++ }; see("yeni.pdf")
+        // Taşıma
+        menuOf("yeni.pdf"); tap("Taşı"); see("1 öğe taşınacak"); tap("Arşiv"); see("Drive'ım/Arşiv"); see("Yapıştır"); tap("Yapıştır"); until { f.at("/Arşiv/yeni.pdf") != null }; settled(); see("yeni.pdf"); assertNull(f.at("/yeni.pdf"))
+        // Klasör kopyalama
+        rule.runOnIdle { vm.cloudClip = null }; tap("Drive'ım"); menuOf("Tatil"); tap("Kopyala"); tap("Arşiv"); see("yeni.pdf"); tap("Yapıştır"); until { f.at("/Arşiv/Tatil/not.txt") != null }; settled(); assertNotNull(f.at("/Tatil/not.txt"))
+        // İndirme ve silme
+        menuOf("Tatil"); tap("İndir"); until { File(root, "Download/Tatil/not.txt").exists() }; settled(); assertEquals("selam", File(root, "Download/Tatil/not.txt").readText())
+        see("Tatil"); menuOf("Tatil"); tap("Sil"); see("1 öğe Drive'ın çöp kutusuna gidecek. 30 gün içinde Drive'dan geri alabilirsin."); shot("89_drive_canli_sil"); tap("Sil"); until { f.at("/Arşiv/Tatil") == null }; settled(); assertNotNull(f.at("/Tatil/not.txt"))
+        // Yükleme
+        rule.runOnIdle { vm.clip = Clip(listOf(File(root, "Download/notlar.txt")), false) }; tap("Yapıştır"); until { f.at("/Arşiv/notlar.txt") != null }; settled()
+        // İkinci hesap ayrı durur.
+        rule.runOnIdle { vm.back(); vm.open(Screen.Network) }; tap("is@example.com"); see("İş dosyası.docx"); assertTrue(rule.onAllNodesWithText("Arşiv").fetchSemanticsNodes().isEmpty())
+    }
     @Test @Config(qualifiers = TVQ) fun cloudCodeTv() { tv { LoginBox(com.armageddon.yonetici.data.Clouds.State.Code("https://www.microsoft.com/link", "HX4K9QWL")) {} }; shot("84_kod_tv") }
 
     // --- Silme ---

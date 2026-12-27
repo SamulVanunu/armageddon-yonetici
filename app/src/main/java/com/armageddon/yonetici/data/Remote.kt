@@ -32,7 +32,8 @@ data class Server(
     val port: Int, val path: String, val user: String, val password: String,
 )
 
-data class RemoteItem(val name: String, val isDir: Boolean, val size: Long, val modified: Long)
+/** [ext]: indirilirken ada eklenecek uzantı (Google belgeleri). [link]: tarayıcıda ya da kendi uygulamasında açılan adres. [file]: dosya olarak indirilebilir. */
+data class RemoteItem(val name: String, val isDir: Boolean, val size: Long, val modified: Long, val ext: String = "", val link: String? = null, val file: Boolean = true)
 
 class AuthException : IOException("auth")
 
@@ -165,44 +166,57 @@ object RemoteOps {
         override fun write(b: ByteArray, off: Int, len: Int) { p.check(); o.write(b, off, len); p.add(len.toLong()) }
     }
 
-    fun download(fs: RemoteFs, dir: String, items: List<RemoteItem>, dest: File, p: Progress) {
+    /** Dosya olarak indirilemeyen (Google Formlar gibi) öğeler atlanır; kaç tane oldukları döner. */
+    fun download(fs: RemoteFs, dir: String, items: List<RemoteItem>, dest: File, p: Progress): Int {
         Disk.mkdirs(dest)
         p.total = items.filter { !it.isDir }.sumOf { it.size }
-        items.forEach { get(fs, join(dir, it.name), it, dest, p) }
+        return items.sumOf { get(fs, join(dir, it.name), it, dest, p) }
     }
-    private fun get(fs: RemoteFs, path: String, item: RemoteItem, dest: File, p: Progress) {
+    private fun get(fs: RemoteFs, path: String, item: RemoteItem, dest: File, p: Progress): Int {
         p.check(); p.file(item.name)
+        if (!item.isDir && !item.file) return 1
         if (item.isDir) {
             val d = FileOps.freeName(dest, item.name, true)
             if (!Disk.mkdirs(d)) throw IOException(d.path)
             val kids = fs.list(path)
             p.total += kids.filter { !it.isDir }.sumOf { it.size }
-            kids.forEach { get(fs, join(path, it.name), it, d, p) }
-            return
+            return kids.sumOf { get(fs, join(path, it.name), it, d, p) }
         }
         val tmp = File(dest, ".${System.nanoTime()}.part")
         try {
             Disk.output(tmp).use { fs.download(path, CountOut(it, p)) }
-            val t = FileOps.freeName(dest, item.name)
+            val t = FileOps.freeName(dest, if (item.ext.isEmpty() || item.name.endsWith(item.ext, true)) item.name else item.name + item.ext)
             if (!Disk.rename(tmp, t)) throw IOException(t.path)
             if (item.modified > 0) t.setLastModified(item.modified)
             p.touched += t.path
         } finally { if (tmp.exists()) Disk.delete(tmp) }
+        return 0
     }
 
     fun upload(fs: RemoteFs, files: List<File>, dir: String, p: Progress) {
         p.total = files.sumOf { FileOps.sizeOf(it) }
         put(fs, files, dir, fs.list(dir).map { it.name }.toMutableSet(), p)
     }
+    /** [taken] içinde olmayan ad: "x.txt" → "x (1).txt". Seçilen ad listeye eklenir. */
+    fun free(name: String, isDir: Boolean, taken: MutableSet<String>): String {
+        var n = name; var i = 1
+        while (n in taken) n = if (isDir || '.' !in name) "$name (${i++})" else "${name.substringBeforeLast('.')} (${i++}).${name.substringAfterLast('.')}"
+        return n.also { taken += it }
+    }
+    /** Dosyalar telefona inmeden bulutun içinde kopyalanır ya da taşınır. Hedefte aynı ad varsa numara eklenir. */
+    fun arrange(fs: RemoteFs, from: String, items: List<RemoteItem>, to: String, cut: Boolean, p: Progress) {
+        fs as Arranges; if (cut && from == to) return
+        val taken = fs.list(to).mapTo(HashSet()) { it.name }; p.total = items.size.toLong()
+        for (x in items) {
+            p.check(); p.file(x.name); val path = join(from, x.name); val name = free(x.name, x.isDir, taken)
+            if (cut) { fs.move(path, to, name); p.add(1) } else fs.copy(path, x.isDir, to, name, p)
+        }
+    }
     /** Sunucuda aynı adlı dosya varsa üzerine yazmaz, yanına yeni adla koyar. */
     private fun put(fs: RemoteFs, files: List<File>, dir: String, taken: MutableSet<String>, p: Progress) {
         for (f in files) {
             p.check(); p.file(f.name)
-            var name = f.name
-            var i = 1
-            while (name in taken) name = if (f.isDirectory || '.' !in f.name) "${f.name} (${i++})" else "${f.nameWithoutExtension} (${i++}).${f.extension}"
-            taken += name
-            val path = join(dir, name)
+            val path = join(dir, free(f.name, f.isDirectory, taken))
             if (f.isDirectory) { fs.mkdir(path); put(fs, f.listFiles()?.toList().orEmpty(), path, mutableSetOf(), p) }
             else f.inputStream().buffered().use { fs.upload(path, CountIn(it, p), f.length()) }
         }

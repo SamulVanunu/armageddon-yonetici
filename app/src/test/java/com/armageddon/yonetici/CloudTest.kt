@@ -29,8 +29,9 @@ import java.io.InputStream
 import java.net.URLDecoder
 
 /** Hizmetlerin belgelerindeki kurallara göre davranan küçük bir bulut. Kopan bağlantı ve süresi dolan anahtar da oynatılır. */
-private class Fake(val kind: Protocol) : Dispatcher() {
-    class Node(val id: String, var name: String, val parent: String, val dir: Boolean, var bytes: ByteArray = ByteArray(0))
+internal class Fake(val kind: Protocol) : Dispatcher() {
+    class Node(val id: String, var name: String, var parent: String, val dir: Boolean, var bytes: ByteArray = ByteArray(0), var type: String = "", var target: String = "", var shared: Boolean = false, var locked: Boolean = false)
+    val drives = LinkedHashMap<String, String>()
     val nodes = LinkedHashMap<String, Node>(); var token = "t1"; var refresh = "r1"; var refreshed = 0; var cut = 0; var serverErrors = 0; var full = false
     val seen = ArrayList<String>(); private var n = 0; private val sessions = HashMap<String, Triple<Buffer, String, String>>()
     lateinit var base: HttpUrl
@@ -73,22 +74,35 @@ private class Fake(val kind: Protocol) : Dispatcher() {
         s.write(b); return if (s.size == total) done(s.snapshot().toByteArray()) else { assertEquals(0, b.size % (256 * 1024)); assertEquals(0, b.size % (320 * 1024)); more(s.size) }
     }
 
+    private fun driveOf(x: Node): String? { var c: Node? = x; while (c != null) { if (c.id in drives) return c.id; c = nodes[c.parent] }; return null }
     private fun drive(r: RecordedRequest, u: HttpUrl): MockResponse {
-        val s = u.pathSegments; fun f(x: Node) = JSONObject().put("id", x.id).put("name", x.name).put("mimeType", if (x.dir) "application/vnd.google-apps.folder" else "video/mp4").put("size", "${x.bytes.size}").put("modifiedTime", "2026-12-01T10:00:00.000Z")
-        fun q(x: String) = x.replace("\\'", "'")
+        val g = "application/vnd.google-apps."; val s = u.pathSegments; fun q(k: String) = u.queryParameter(k)
+        fun type(x: Node) = if (x.target.isNotEmpty()) g + "shortcut" else if (x.dir) g + "folder" else x.type.ifEmpty { "video/mp4" }
+        fun f(x: Node) = JSONObject().put("id", x.id).put("name", x.name).put("mimeType", type(x)).put("modifiedTime", "2026-12-01T10:00:00.000Z").put("webViewLink", "https://docs.google.com/d/${x.id}").apply {
+            if (!x.type.startsWith(g) && !x.dir && x.target.isEmpty()) put("size", "${x.bytes.size}"); if (x.target.isNotEmpty()) put("shortcutDetails", JSONObject().put("targetId", x.target).put("targetMimeType", type(nodes[x.target]!!))) }
+        val nope = bad(403, "{\"error\":{\"errors\":[{\"reason\":\"insufficientFilePermissions\"}],\"message\":\"yok\"}}")
+        if (s[0] == "oturum") return piece(r, s[1], { b -> val (_, name, par) = sessions[s[1]]!!; val x = kids(par).firstOrNull { it.name == name && it.bytes.contentEquals(b) && b.isNotEmpty() } ?: put(name, par, false, b); ok(f(x)) }) { at -> MockResponse().setResponseCode(308).apply { if (at > 0) setHeader("Range", "bytes=0-${at - 1}") } }
+        if (s.last() == "about") return ok(JSONObject().put("user", JSONObject().put("emailAddress", "ayse@example.com")).put("storageQuota", JSONObject().put("limit", "16106127360").put("usage", "9878424780").put("usageInDriveTrash", "1000")))
+        if (s.last() == "drives") return ok(JSONObject().put("drives", JSONArray(drives.map { JSONObject().put("id", it.key).put("name", it.value) })))
+        // Ortak drive'daki dosyalar bu işaret olmadan bulunamaz.
+        assertEquals(u.toString(), "true", q("supportsAllDrives"))
+        if (s[0] == "upload") { val o = JSONObject(r.body.readUtf8()); val id = "s${++n}"; assertNotNull(nodes[o.getJSONArray("parents").getString(0)]); assertTrue(o.getString("mimeType").contains('/')); sessions[id] = Triple(Buffer(), o.getString("name"), o.getJSONArray("parents").getString(0)); return MockResponse().setHeader("Location", base.resolve("/oturum/$id").toString()) }
+        if (s.size == 3 && r.method == "GET") {
+            val query = q("q")!!; assertTrue("trashed = false" in query)
+            val l = if (query.startsWith("sharedWithMe = true")) nodes.values.filter { it.shared } else { val id = query.substringAfter('\'').substringBefore('\''); val x = nodes[id] ?: return bad(404, "{}"); val d = driveOf(x); if (d != null) { assertEquals("drive", q("corpora")); assertEquals(d, q("driveId")) } else assertNull(q("driveId")); kids(id) }
+            val at = q("pageToken")?.toInt() ?: 0; return ok(JSONObject().put("files", JSONArray(l.drop(at).take(3).map(::f))).apply { if (at + 3 < l.size) put("nextPageToken", "${at + 3}") })
+        }
+        if (s.size == 3) { val o = JSONObject(r.body.readUtf8()); val par = o.getJSONArray("parents").getString(0); assertNotNull(nodes[par]); return ok(f(put(o.getString("name"), par, o.getString("mimeType") == g + "folder").apply { target = o.optJSONObject("shortcutDetails")?.getString("targetId").orEmpty() })) }
+        val x = nodes[if (s[3] == "root") "root" else s[3]] ?: return bad(404, "{}")
         return when {
-            s[0] == "oturum" -> piece(r, s[1], { b -> val (_, name, par) = sessions[s[1]]!!; val x = kids(par).firstOrNull { it.name == name && it.bytes.contentEquals(b) && b.isNotEmpty() } ?: put(name, par, false, b); ok(f(x)) }) { at -> MockResponse().setResponseCode(308).apply { if (at > 0) setHeader("Range", "bytes=0-${at - 1}") } }
-            s[0] == "upload" -> { val o = JSONObject(r.body.readUtf8()); val id = "s${++n}"; sessions[id] = Triple(Buffer(), o.getString("name"), o.getJSONArray("parents").getString(0)); if (r.getHeader("X-Upload-Content-Length") == "0") sessions[id + "b"] = sessions[id]!!; MockResponse().setHeader("Location", base.resolve("/oturum/$id").toString()) }
-            r.method == "GET" && s.size == 3 -> {
-                val query = u.queryParameter("q")!!; assertTrue("trashed = false" in query)
-                val l = if (query.startsWith("name")) kids("root").filter { it.name == "Armageddon" && it.dir } else { val id = query.substringAfter('\'').substringBefore('\''); if (nodes[id] == null) return bad(404, "{}"); kids(id) }
-                val at = u.queryParameter("pageToken")?.toInt() ?: 0; val page = l.drop(at).take(3)
-                ok(JSONObject().put("files", JSONArray(page.map(::f))).apply { if (at + 3 < l.size) put("nextPageToken", "${at + 3}") })
-            }
-            r.method == "POST" -> { val o = JSONObject(r.body.readUtf8()); ok(f(put(q(o.getString("name")), o.optJSONArray("parents")?.getString(0) ?: "root", "folder" in o.getString("mimeType")))) }
-            r.method == "PATCH" -> { assertTrue(JSONObject(r.body.readUtf8()).getBoolean("trashed")); if (nodes[s[3]] == null) bad(404, "{}") else { kill(s[3]); ok(JSONObject()) } }
-            r.method == "GET" -> { assertEquals("media", u.queryParameter("alt")); nodes[s[3]]?.let { file(r, it.bytes) } ?: bad(404, "{}") }
-            else -> bad(400, "?")
+            s.getOrNull(4) == "copy" -> { if (x.dir) return bad(403, "{\"error\":{\"message\":\"klasör kopyalanmaz\"}}"); val o = JSONObject(r.body.readUtf8()); ok(f(put(o.getString("name"), o.getJSONArray("parents").getString(0), false, x.bytes).apply { type = x.type })) }
+            s.getOrNull(4) == "export" -> { if (x.bytes.size > 100) return bad(403, "{\"error\":{\"errors\":[{\"reason\":\"exportSizeLimitExceeded\"}]}}"); file(r, ("çevrilmiş " + q("mimeType")!!.substringAfterLast('.')).toByteArray()) }
+            r.method == "PATCH" -> { if (x.locked) return nope; val o = JSONObject(r.body.readUtf8()); if (o.optBoolean("trashed")) { kill(x.id); return ok(JSONObject()) }
+                if (o.has("name")) x.name = o.getString("name"); q("addParents")?.let { to -> assertEquals(x.parent, q("removeParents")); assertNotNull(nodes[to]); x.parent = to }; ok(f(x)) }
+            q("alt") == "media" -> { if (x.type.startsWith(g) || x.dir) return bad(403, "{\"error\":{\"errors\":[{\"reason\":\"fileNotDownloadable\"}]}}"); file(r, x.bytes) }
+            q("fields") == "exportLinks" -> ok(JSONObject().put("exportLinks", JSONObject().put("application/vnd.openxmlformats-officedocument.wordprocessingml.document", base.resolve("/drive/v3/files/${x.id}?alt=buyuk&supportsAllDrives=true").toString())))
+            q("alt") == "buyuk" -> file(r, "büyük belge".toByteArray())
+            else -> ok(JSONObject().put("id", x.id).put("parents", JSONArray().put(x.parent)))
         }
     }
     private fun dropbox(r: RecordedRequest, u: HttpUrl): MockResponse {
@@ -174,7 +188,51 @@ class CloudTest {
         assertEquals(setOf("Köy düğünü #1 %20+.mp4", "ek0.txt", "ek0 (1).txt", "ek1.txt", "ek2.txt", "ek3.txt"), x.list("/").map { it.name }.toSet())
         assertTrue(name, runCatching { x.list("/olmayan") }.exceptionOrNull() is java.io.FileNotFoundException); assertTrue(name, runCatching { x.download("/olmayan.txt", java.io.ByteArrayOutputStream()) }.exceptionOrNull() is java.io.FileNotFoundException)
     }
-    @Test fun drive() = serve(Protocol.GDRIVE).let { f -> story("drive", fs(f)) { f.cut = 1 }; assertEquals("Armageddon", f.kids("root").single().name) }
+    /** Drive'ın bölümlerinden birini kök gibi gösterir; ortak senaryolar öyle çalışır. */
+    private class Under(val x: RemoteFs, val at: String) : RemoteFs { private fun p(q: String) = (at + q).trimEnd('/')
+        override fun list(path: String) = x.list(p(path)); override fun download(path: String, out: java.io.OutputStream) = x.download(p(path), out); override fun upload(path: String, input: InputStream, size: Long) = x.upload(p(path), input, size); override fun mkdir(path: String) = x.mkdir(p(path)); override fun delete(path: String, isDir: Boolean) = x.delete(p(path), isDir); override fun close() = x.close() }
+    private fun Fake.shop() = put("Dükkân", "", true).also { drives[it.id] = it.name }
+    @Test fun drive() = serve(Protocol.GDRIVE).let { f -> story("drive", Under(fs(f), "/mine")) { f.cut = 1 } }
+    @Test fun sharedDrive() = serve(Protocol.GDRIVE).let { f -> f.shop(); val x = fs(f); assertEquals(listOf("Dükkân"), x.list("/drives").map { it.name }); story("ortak", Under(x, "/drives/Dükkân")) { f.cut = 1 }; assertTrue(runCatching { x.delete("/drives/Dükkân", true) }.exceptionOrNull() is NoRight) }
+
+    private fun text(x: RemoteFs, p: String) = java.io.ByteArrayOutputStream().also { x.download(p, it) }.toString("UTF-8")
+    /** Uygulamanın yüklemediği dosyalar da görünür; taşıma, kopyalama ve ad değiştirme bulutun içinde olur. */
+    @Test fun driveArrange() {
+        val f = serve(Protocol.GDRIVE); val x = fs(f); val me = x as Arranges; val tatil = f.put("Tatil", "root", true); val ev = f.put("Ev", "root", true); val not = f.put("not.txt", tatil.id, false, "selam".toByteArray()); f.put("not.txt", ev.id, false, "başka".toByteArray()); val ic = f.put("iç", tatil.id, true); f.put("derin.txt", ic.id, false, "d".toByteArray())
+        assertEquals(listOf("mine", "shared", "drives"), x.list("/").map { it.name }); assertEquals(setOf("Tatil", "Ev"), x.list("/mine").map { it.name }.toSet())
+        me.rename("/mine/Tatil/not.txt", "Not defteri.txt"); assertEquals("Not defteri.txt", not.name); assertEquals("selam", text(x, "/mine/Tatil/Not defteri.txt")); me.rename("/mine/Tatil/Not defteri.txt", "not.txt")
+        fun items(d: String, vararg n: String) = x.list(d).filter { it.name in n }
+        // Hedefte aynı ad varsa üstüne yazılmaz.
+        RemoteOps.arrange(x, "/mine/Tatil", items("/mine/Tatil", "not.txt"), "/mine/Ev", true, Progress()); assertEquals(ev.id, not.parent); assertEquals("not (1).txt", not.name); assertEquals("başka", text(x, "/mine/Ev/not.txt")); assertEquals("selam", text(x, "/mine/Ev/not (1).txt"))
+        RemoteOps.arrange(x, "/mine", items("/mine", "Tatil"), "/mine/Ev", false, Progress()); assertEquals("d", text(x, "/mine/Ev/Tatil/iç/derin.txt")); assertEquals("d", text(x, "/mine/Tatil/iç/derin.txt"))
+        RemoteOps.arrange(x, "/mine", items("/mine", "Ev"), "/mine", false, Progress()); assertTrue(x.list("/mine").any { it.name == "Ev (1)" })
+        RemoteOps.arrange(x, "/mine/Ev", items("/mine/Ev", "Tatil"), "/mine", true, Progress()); assertNotNull(f.at("/Tatil (1)/iç/derin.txt")); assertNull(f.at("/Ev/Tatil"))
+        // Klasör kendi içine girmez.
+        listOf(true, false).forEach { cut -> assertTrue(runCatching { RemoteOps.arrange(x, "/mine", items("/mine", "Tatil"), "/mine/Tatil/iç", cut, Progress()) }.exceptionOrNull() is IntoItselfException) }
+        listOf<() -> Unit>({ x.mkdir("/shared/a") }, { x.mkdir("/a") }, { x.delete("/mine", true) }, { me.rename("/shared", "a") }, { x.upload("/drives/a.txt", "x".byteInputStream(), 1) }).forEach { t -> assertTrue(runCatching(t).exceptionOrNull() is NoRight) }
+        val q = me.quota(); assertEquals(Quota("ayse@example.com", 9_878_424_780, 16_106_127_360, 1000, false), q); f.shop(); assertTrue(me.quota().drives)
+    }
+    /** Paylaşılanlar, kısayollar ve Google belgeleri. */
+    @Test fun driveSpecials() {
+        val f = serve(Protocol.GDRIVE); val g = "application/vnd.google-apps."; val x = fs(f); val me = x as Arranges
+        val album = f.put("Albüm", "yok", true).apply { shared = true; locked = true }; f.put("a.jpg", album.id, false, "foto".toByteArray()); val link = f.put("Albüm kısayolu", "root", false).apply { target = album.id }
+        f.put("Bütçe", "root", false).type = g + "spreadsheet"; f.put("Uzun", "root", false, ByteArray(200)).type = g + "document"; f.put("Anket", "root", false).type = g + "form"
+        assertEquals("foto", text(x, "/shared/Albüm/a.jpg")); val l = x.list("/mine").associateBy { it.name }; assertTrue(l["Albüm kısayolu"]!!.isDir); assertEquals("foto", text(x, "/mine/Albüm kısayolu/a.jpg"))
+        assertEquals(".xlsx", l["Bütçe"]!!.ext); assertEquals("https://docs.google.com", l["Bütçe"]!!.link!!.substringBefore("/d/")); assertFalse(l["Anket"]!!.file); assertNull(l["Albüm kısayolu"]!!.link)
+        val d = tmp.newFolder("belgeler"); assertEquals("Anket atlanır", 1, RemoteOps.download(x, "/mine", l.values.toList(), d, Progress())); assertEquals(setOf("Bütçe.xlsx", "Uzun.docx", "Albüm kısayolu"), d.list()!!.toSet()); assertEquals("çevrilmiş sheet", File(d, "Bütçe.xlsx").readText()); assertEquals("büyük belge", File(d, "Uzun.docx").readText())
+        // Kısayolun adı ve yeri değişir, gösterdiği klasöre dokunulmaz. Silinince de yalnız kısayol gider.
+        me.rename("/mine/Albüm kısayolu", "Kısayol"); assertEquals("Kısayol", link.name); assertEquals("Albüm", album.name)
+        x.mkdir("/mine/K"); RemoteOps.arrange(x, "/mine", x.list("/mine").filter { it.name == "Kısayol" }, "/mine/K", false, Progress()); assertEquals(album.id, f.at("/K/Kısayol")!!.target)
+        x.delete("/mine/Kısayol", true); assertNotNull(f.nodes[album.id]); assertNull(f.at("/Kısayol"))
+        assertTrue(runCatching { x.delete("/shared/Albüm", true) }.exceptionOrNull() is NoRight)
+        // Paylaşılan klasör kendi Drive'ına kopyalanabilir.
+        RemoteOps.arrange(x, "/shared", x.list("/shared"), "/mine", false, Progress()); assertEquals("foto", text(x, "/mine/Albüm/a.jpg"))
+        // Ortak drive'a da kopyalanır; ortak drive'daki yeni klasörün içi hemen açılır.
+        f.shop(); x.mkdir("/drives/Dükkân/Yeni"); RemoteOps.arrange(x, "/mine", x.list("/mine").filter { it.name == "Bütçe" }, "/drives/Dükkân/Yeni", false, Progress()); assertEquals(listOf("Bütçe"), x.list("/drives/Dükkân/Yeni").map { it.name })
+    }
+    /** Yarıda kesilen klasör kopyası durur; kapsamı eksik hesap yeniden bağlanmak ister. */
+    @Test fun driveStops() { val f = serve(Protocol.GDRIVE); val k = f.put("K", "root", true); repeat(5) { f.put("$it", k.id, false) }; val x = fs(f); val p = Progress { if (it.done >= 2) it.cancelled = true }
+        assertTrue(runCatching { RemoteOps.arrange(x, "/mine", x.list("/mine"), "/mine", false, p) }.exceptionOrNull() is java.util.concurrent.CancellationException); assertTrue(f.kids(f.at("/K (1)")!!.id).size < 5) }
     @Test fun dropbox() = serve(Protocol.DROPBOX).let { f -> story("dropbox", fs(f)) { f.cut = 1 } }
     @Test fun onedrive() = serve(Protocol.ONEDRIVE).let { f -> story("onedrive", fs(f)) { f.cut = 1 } }
     @Test fun box() = serve(Protocol.BOX).let { f -> story("box", fs(f)) {} }
@@ -183,14 +241,14 @@ class CloudTest {
         assertTrue(runCatching { WebDavFs(http, a, "ayşe", "yanlış").list("/") }.exceptionOrNull() is AuthException) }
 
     @Test fun troubles() = all.forEach { k ->
-        val f = serve(k); val x = fs(f); x.list("/"); f.serverErrors = 1; assertEquals(0, x.list("/").size)
+        val f = serve(k); val x = fs(f).let { if (k == Protocol.GDRIVE) Under(it, "/mine") else it }; x.list("/"); f.serverErrors = 1; assertEquals(0, x.list("/").size)
         f.full = true; val file = tmp.newFile("dolu$k").apply { writeText("x") }; assertTrue("$k", runCatching { RemoteOps.upload(x, listOf(file), "/", Progress()) }.exceptionOrNull() is CloudFull); f.full = false
         // Yarıda iptal edilen yükleme buluta bozuk dosya bırakmaz.
         val p = Progress(); val big = tmp.newFile("iptal$k").apply { writeBytes(bytes(9_000_000)) }; val t = Thread { while (p.done.compareTo(3_000_000L) < 0) Thread.sleep(1); p.cancelled = true }.apply { start() }
         assertTrue("$k", runCatching { RemoteOps.upload(x, listOf(big), "/", p) }.exceptionOrNull() is java.util.concurrent.CancellationException); t.join(); assertEquals("$k", 0, x.list("/").size)
     }
     /** Drive'da aynı adda iki dosya olabilir; ikisi de görünür ve doğru olan iner. */
-    @Test fun sameNames() { val f = serve(Protocol.GDRIVE); val x = fs(f); x.list("/"); val r = f.kids("root").single().id; f.put("a.txt", r, false, "bir".toByteArray()); f.put("a.txt", r, false, "iki".toByteArray()); f.put("x/y.txt", r, false, "üç".toByteArray())
+    @Test fun sameNames() { val f = serve(Protocol.GDRIVE); val x = Under(fs(f), "/mine"); val r = "root"; f.put("a.txt", r, false, "bir".toByteArray()); f.put("a.txt", r, false, "iki".toByteArray()); f.put("x/y.txt", r, false, "üç".toByteArray())
         assertEquals(listOf("a.txt", "a (2).txt", "x_y.txt"), x.list("/").map { it.name })
         fun grab(n: String): String { val o = java.io.ByteArrayOutputStream(); x.download("/" + n, o); return String(o.toByteArray()) }
         assertEquals("iki", grab("a (2).txt")); assertEquals("üç", grab("x_y.txt")) }

@@ -23,6 +23,8 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.CloudOff
@@ -43,6 +45,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,8 +60,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.armageddon.yonetici.R
+import com.armageddon.yonetici.data.DriveFs
 import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.Protocol
+import com.armageddon.yonetici.data.Arranges
+import com.armageddon.yonetici.data.Quota
 import com.armageddon.yonetici.data.Reconnect
 import com.armageddon.yonetici.data.RemoteItem
 import com.armageddon.yonetici.data.RemoteOps
@@ -72,17 +84,21 @@ fun NetworkScreen(vm: Vm) {
     val login = rememberCloudLogin(vm, opened)
     edit?.let { s -> if (s.protocol == Protocol.WEBDAV) DavBox(vm, Dav.of(s), s, { edit = null }) { n++ } else ServerDialog(s, { edit = null }) { vm.app.servers.save(it); n++ } }
     dav?.let { DavBox(vm, it, null, { dav = null }, opened) }
-    if (adding) AddBox(vm.app.clouds.offered, { adding = false }, login, { dav = it }) { edit = Server(name = "", protocol = Protocol.SMB, host = "", port = 445, path = "/", user = "", password = "") }
-    NetworkContent(list, vm.clip?.takeIf { !it.cut }?.files?.size ?: 0, { vm.back() }, { adding = true }, { vm.open(Screen.Remote(it)) }, { edit = it }, { vm.clip = null }) { s ->
+    val picker = rememberDocPicker(vm); val sending = vm.clip?.takeIf { !it.cut }?.files.orEmpty()
+    if (adding) AddBox(vm.app.clouds.offered, { adding = false }, login, { dav = it }, picker?.get) { edit = Server(name = "", protocol = Protocol.SMB, host = "", port = 445, path = "/", user = "", password = "") }
+    NetworkContent(list, sending.size, { vm.back() }, { adding = true }, { vm.open(Screen.Remote(it)) }, { edit = it }, { vm.clip = null }, picker?.let { d -> if (sending.isEmpty()) d.get else if (sending.any { it.isDirectory }) null else ({ vm.clip = null; d.put(sending) }) }) { s ->
         vm.dialog = Dialog.Confirm(if (s.protocol.cloud) R.string.remove_account else R.string.remove_server, vm.app.loc.getString(if (s.protocol.cloud) R.string.remove_account_text else R.string.remove_server_text, s.name), R.string.remove, true) { vm.app.clouds.remove(s); n++ }
     }
 }
 @Composable
-fun NetworkContent(list: List<Server>, sending: Int, onBack: () -> Unit, onAdd: () -> Unit, onOpen: (Server) -> Unit, onEdit: (Server) -> Unit, onCancel: () -> Unit, onRemove: (Server) -> Unit) {
+fun NetworkContent(list: List<Server>, sending: Int, onBack: () -> Unit, onAdd: () -> Unit, onOpen: (Server) -> Unit, onEdit: (Server) -> Unit, onCancel: () -> Unit, picker: (() -> Unit)? = null, onRemove: (Server) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         TopBar(stringResource(R.string.network), onBack) { Ic(Icons.Rounded.Add, stringResource(R.string.add_account), onAdd) }
         Box(Modifier.weight(1f)) {
-            if (list.isEmpty()) Empty(Icons.Rounded.Cloud, stringResource(R.string.no_servers), stringResource(R.string.no_servers_sub)) { MainBtn(stringResource(R.string.add_account), onAdd) }
+            if (list.isEmpty()) Empty(Icons.Rounded.Cloud, stringResource(R.string.no_servers), stringResource(R.string.no_servers_sub)) {
+                MainBtn(stringResource(R.string.add_account), onAdd)
+                if (picker != null) TextBtn(stringResource(if (sending > 0) R.string.picker_put else R.string.picker_get), picker)
+            }
             else LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp)) {
                 for ((cloud, part) in list.groupBy { it.protocol.cloud }.toSortedMap(compareByDescending { it })) {
                     item(key = "b$cloud") { SectionTitle(stringResource(if (cloud) R.string.clouds else R.string.computers)) }
@@ -94,6 +110,10 @@ fun NetworkContent(list: List<Server>, sending: Int, onBack: () -> Unit, onAdd: 
                             }
                         }
                     }
+                }
+                if (picker != null) item(key = "picker") {
+                    SectionTitle(stringResource(R.string.picker))
+                    Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp)) { SettingRow(Icons.Outlined.PhoneAndroid, stringResource(if (sending > 0) R.string.picker_put else R.string.picker_get), sub = stringResource(R.string.picker_sub), onClick = picker) }
                 }
             }
         }
@@ -135,12 +155,14 @@ private fun ServerDialog(s: Server, onClose: () -> Unit, onSave: (Server) -> Uni
 
 @Composable
 fun RemoteScreen(vm: Vm, s: Server) {
-    var path by rememberSaveable(s.id) { mutableStateOf(s.path.ifEmpty { "/" }) }
+    val drive = s.protocol == Protocol.GDRIVE
+    var path by rememberSaveable(s.id) { mutableStateOf(if (drive) "/" + DriveFs.MINE else s.path.ifEmpty { "/" }) }
     var items by remember { mutableStateOf<List<RemoteItem>?>(null) }
     var error by remember { mutableStateOf<Throwable?>(null) }
     var retry by remember { mutableIntStateOf(0) }
     var mk by remember { mutableStateOf(false) }
     val pick = remember { mutableStateMapOf<String, RemoteItem>() }
+    var quota by remember(s.id) { mutableStateOf<Quota?>(null) }; var menu by remember { mutableStateOf<RemoteItem?>(null) }; var rename by remember { mutableStateOf<RemoteItem?>(null) }
     val login = rememberCloudLogin(vm) { retry++ }
     val version by vm.ops.version.collectAsState()
     LaunchedEffect(path, retry, version) {
@@ -148,7 +170,11 @@ fun RemoteScreen(vm: Vm, s: Server) {
         val r = withContext(Dispatchers.IO) { runCatching { vm.app.clouds.open(s).use { it.list(path) } } }
         r.onSuccess { l -> items = l.distinctBy { it.name }.sortedWith(compareByDescending<RemoteItem> { it.isDir }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }) }.onFailure { error = it }
     }
-    val up = { if (path == "/" || path == s.path) vm.back() else path = path.substringBeforeLast('/').ifEmpty { "/" } }
+    if (drive) LaunchedEffect(retry, version) { withContext(Dispatchers.IO) { runCatching { vm.app.clouds.open(s).use { (it as Arranges).quota() } } }.onSuccess { quota = it } }
+    // TV'de liste gelince odak ilk satıra, geri çıkınca içinden çıkılan klasöre gelir.
+    val tv = LocalTv.current; val row = remember { FocusRequester() }; var target by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(items) { if (tv && !items.isNullOrEmpty()) { kotlinx.coroutines.delay(120); runCatching { row.requestFocus() } } }
+    val up = { if (path == "/" || (drive && DriveFs.isPart(path)) || path == s.path) vm.back() else { target = path.substringAfterLast('/'); path = path.substringBeforeLast('/').ifEmpty { "/" } } }
     androidx.activity.compose.BackHandler { if (pick.isNotEmpty()) pick.clear() else up() }
     val dest = File(vm.internalRoot, "Download")
     if (mk) {
@@ -157,45 +183,69 @@ fun RemoteScreen(vm: Vm, s: Server) {
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().tvEdit(), singleLine = true)
         }
     }
+    val done = stringResource(R.string.downloaded, dest.name)
+    val download = { l: List<RemoteItem> ->
+        val at = path; pick.clear()
+        vm.ops.run(R.string.op_downloading, { skipped: Int -> Msg(if (skipped == 0) done else vm.app.loc.resources.getQuantityString(R.plurals.not_a_file, skipped, skipped)) }) { p -> vm.app.clouds.open(s).use { RemoteOps.download(it, at, l, dest, p) } }
+    }
+    val delete = { l: List<RemoteItem> ->
+        val at = path; val q = vm.app.loc.resources; val cloud = s.protocol.cloud; val gone = q.getString(if (cloud) R.string.cloud_deleted else R.string.deleted_forever)
+        val text = q.getQuantityString(if (drive) R.plurals.drive_delete_text else if (cloud) R.plurals.cloud_delete_text else R.plurals.delete_forever_text, l.size, l.size)
+        vm.dialog = Dialog.Confirm(if (cloud) R.string.delete else R.string.delete_forever, text, R.string.delete, true) { pick.clear(); vm.ops.run(R.string.op_deleting, { _: Unit -> Msg(gone) }) { p -> vm.app.clouds.open(s).use { fs -> l.forEach { p.check(); fs.delete(RemoteOps.join(at, it.name), it.isDir) } } } }
+    }
+    val hold = { l: List<RemoteItem>, cut: Boolean -> vm.cloudClip = CloudClip(s.id, path, l, cut); vm.clip = null; pick.clear() }
+    val acts = CloudActions({ hold(it, false) }, { hold(it, true) }, download, { rename = it }, delete, { vm.openLink(it) })
+    // Başkasının paylaştığı dosya kopyalanabilir ama yeri değiştirilemez.
+    val edit = path != "/" + DriveFs.SHARED; val write = !drive || DriveFs.canWrite(path)
+    menu?.let { m -> CloudMenuSheet(m, edit, acts) { menu = null } }
+    rename?.let { x -> NameDialog(stringResource(R.string.rename), x.name, !x.isDir, stringResource(R.string.save), null, { rename = null }, items.orEmpty().mapTo(HashSet()) { it.name }) { n ->
+        val at = path; pick.clear(); if (n != x.name) vm.ops.run(R.string.op_working, { _: Unit -> null }) { vm.app.clouds.open(s).use { (it as Arranges).rename(RemoteOps.join(at, x.name), n) } }
+    } }
     Column(Modifier.fillMaxSize()) {
         TopBar(if (pick.isEmpty()) s.name else stringResource(R.string.n_selected, pick.size), { if (pick.isNotEmpty()) pick.clear() else up() }) {
             val sel = pick.values.toList()
             if (sel.isNotEmpty()) {
-                val done = stringResource(R.string.downloaded, dest.name)
-                Ic(Icons.Outlined.Download, stringResource(R.string.download), { val at = path; pick.clear(); vm.ops.run(R.string.op_downloading, { _: Unit -> Msg(done) }) { p -> vm.app.clouds.open(s).use { RemoteOps.download(it, at, sel, dest, p) } } })
-                val text = pluralStringResource(if (s.protocol.cloud) R.plurals.cloud_delete_text else R.plurals.delete_forever_text, sel.size, sel.size); val gone = stringResource(if (s.protocol.cloud) R.string.cloud_deleted else R.string.deleted_forever)
-                Ic(Icons.Outlined.Delete, stringResource(R.string.delete), {
-                    val at = path
-                    vm.dialog = Dialog.Confirm(if (s.protocol.cloud) R.string.delete else R.string.delete_forever, text, R.string.delete, true) { pick.clear(); vm.ops.run(R.string.op_deleting, { _: Unit -> Msg(gone) }) { p -> vm.app.clouds.open(s).use { fs -> sel.forEach { p.check(); fs.delete(RemoteOps.join(at, it.name), it.isDir) } } } }
-                }, Danger)
-            } else Ic(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder), { mk = true }, enabled = items != null)
+                if (drive) Ic(Icons.Rounded.SelectAll, stringResource(R.string.select_all), { items.orEmpty().forEach { pick[it.name] = it } })
+                else { Ic(Icons.Outlined.Download, stringResource(R.string.download), { download(sel) }); Ic(Icons.Outlined.Delete, stringResource(R.string.delete), { delete(sel) }, Danger) }
+            } else Ic(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder), { mk = true }, enabled = items != null && write)
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) { Crumb(path, true) {} }
+        if (drive) DriveHead(s.user, quota, path) { pick.clear(); target = null; path = it }
+        if (!drive || !DriveFs.isPart(path)) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp)) { Crumb(if (drive) drivePath(path) else path, true) {} }
         Box(Modifier.weight(1f)) {
             val l = items
             when {
-                error != null -> Empty(Icons.Rounded.CloudOff, stringResource(R.string.cannot_connect), vm.ops.errorText(error!!)) {
+                error != null -> Empty(Icons.Rounded.CloudOff, stringResource(R.string.cannot_connect), if (s.protocol.cloud && s.protocol != Protocol.WEBDAV && (error is java.net.UnknownHostException || error is java.net.ConnectException || error is java.net.SocketTimeoutException)) stringResource(R.string.err_offline) else vm.ops.errorText(error!!)) {
                     // Süresi biten bulut girişi aynı satırın üstüne yenilenir.
                     if (error is Reconnect || (error is com.armageddon.yonetici.data.AuthException && s.protocol.cloud && s.protocol != Protocol.WEBDAV)) MainBtn(stringResource(R.string.reconnect), { login(s.protocol) }) else MainBtn(stringResource(R.string.try_again), { retry++ })
                 }
                 l == null -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(42.dp))
-                l.isEmpty() -> Empty(if (s.protocol.cloud) Icons.Rounded.Cloud else Icons.Rounded.Lan, stringResource(R.string.empty_folder), if (s.protocol == Protocol.GDRIVE && path == "/") stringResource(R.string.drive_empty) else null)
+                l.isEmpty() -> Empty(if (s.protocol.cloud) Icons.Rounded.Cloud else Icons.Rounded.Lan, stringResource(R.string.empty_folder))
                 else -> LazyColumn(Modifier.fillMaxSize()) {
                     items(l, key = { it.name }) { r ->
-                        val flip = { if (pick.remove(r.name) == null) pick[r.name] = r }
-                        RemoteRow(r, pick.isNotEmpty(), r.name in pick, { if (pick.isNotEmpty()) flip() else if (r.isDir) path = RemoteOps.join(path, r.name) else vm.peekRemote(s, RemoteOps.join(path, r.name), r) }, flip)
+                        // Ortak drive'ların kendisi seçilmez, yalnız içine girilir.
+                        val fixed = drive && path == "/" + DriveFs.DRIVES
+                        val flip = { if (!fixed) { if (pick.remove(r.name) == null) pick[r.name] = r } }
+                        RemoteRow(r, pick.isNotEmpty(), r.name in pick, { if (pick.isNotEmpty()) flip() else if (r.isDir) { target = null; path = RemoteOps.join(path, r.name) } else if (r.link != null) vm.openLink(r.link) else vm.peekRemote(s, RemoteOps.join(path, r.name), r) }, flip, if (drive && !fixed) ({ menu = r }) else null, if (tv && r.name == (l.firstOrNull { it.name == target } ?: l[0]).name) row else null)
                     }
                 }
             }
         }
-        val c = vm.clip
-        if (c != null && !c.cut && items != null) {
+        val c = vm.clip; val cc = vm.cloudClip?.takeIf { it.server == s.id }
+        if (drive && pick.isNotEmpty()) CloudSelectionBar(pick.values.toList(), edit, acts)
+        else if (cc != null && items != null && write) PasteBar(cc.items.size, cc.cut, { vm.cloudClip = null }) {
+            val at = path; vm.cloudClip = null; val n = cc.items.size
+            vm.ops.run(if (cc.cut) R.string.op_moving else R.string.op_copying, { _: Unit -> Msg(vm.app.loc.resources.getQuantityString(if (cc.cut) R.plurals.moved else R.plurals.copied, n, n)) }) { p -> vm.app.clouds.open(s).use { RemoteOps.arrange(it, cc.dir, cc.items, at, cc.cut, p) } }
+        } else if (c != null && !c.cut && items != null && write) {
             val sent = stringResource(R.string.uploaded)
             PasteBar(c.files.size, false, { vm.clip = null }) { val at = path; vm.clip = null; vm.ops.run(R.string.op_uploading, { _: Unit -> Msg(sent) }) { p -> vm.app.clouds.open(s).use { RemoteOps.upload(it, c.files, at, p) } } }
-        } else if (items != null) Text(stringResource(R.string.upload_tip), Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), color = ak.dim, fontSize = 13.sp)
+        } else if (items != null && write) Text((if (tv && drive) stringResource(R.string.drive_tv_tip) + " " else "") + stringResource(R.string.upload_tip), Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), color = ak.dim, fontSize = 13.sp)
     }
 }
 
 @Composable
-private fun RemoteRow(r: RemoteItem, selecting: Boolean, on: Boolean, onClick: () -> Unit, onLong: () -> Unit) =
-    FileRow(FileItem("", r.name, r.isDir, r.size, r.modified), selecting, on, onClick, onLong, null)
+fun RemoteRow(r: RemoteItem, selecting: Boolean, on: Boolean, onClick: () -> Unit, onLong: () -> Unit, onMore: (() -> Unit)? = null, focus: FocusRequester? = null) {
+    val tv = LocalTv.current
+    // Kumandada satırın içindeki düğmeye geçilemez; menüyü sağ tuş ya da Menü tuşu açar.
+    val keys = if (tv && onMore != null && !selecting) Modifier.onPreviewKeyEvent { e -> (e.key == Key.DirectionRight || e.key == Key.Menu).also { if (it && e.type == KeyEventType.KeyUp) onMore() } } else Modifier
+    Box(keys.then(if (focus != null) Modifier.focusRequester(focus) else Modifier)) { FileRow(FileItem("", r.name, r.isDir, r.size, r.modified), selecting, on, onClick, onLong, onMore, cloudMeta(r), r.name + r.ext) }
+}

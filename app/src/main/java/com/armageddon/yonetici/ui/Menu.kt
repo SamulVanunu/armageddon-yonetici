@@ -102,7 +102,7 @@ fun SheetBox(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun BigAction(a: FileAction, modifier: Modifier, onDone: () -> Unit) = Column(
+fun BigAction(a: FileAction, modifier: Modifier, onDone: () -> Unit) = Column(
     modifier.clip(RoundedCornerShape(16.dp)).background(if (ak.dark) Color(0xFF171E2E) else ak.cardHi).clickable(role = Role.Button) { onDone(); a.run() }.heightIn(min = 82.dp).padding(horizontal = 4.dp, vertical = 10.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
 ) {
@@ -111,7 +111,7 @@ private fun BigAction(a: FileAction, modifier: Modifier, onDone: () -> Unit) = C
 }
 
 @Composable
-private fun ActionRow(icon: ImageVector, label: String, note: String? = null, tint: Color? = null, onClick: () -> Unit) = Row(
+fun ActionRow(icon: ImageVector, label: String, note: String? = null, tint: Color? = null, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(icon, null, Modifier.size(24.dp), tint = tint ?: ak.dim)
