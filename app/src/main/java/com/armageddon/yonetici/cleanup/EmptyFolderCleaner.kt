@@ -20,12 +20,12 @@ internal class EmptyFolderCleaner(
         "recycled", "recyclebin", "recycle.bin", "\$recycle.bin", "çöp kutusu")
     private val standard = setOf("dcim", "download", "downloads", "documents", "pictures",
         "music", "alarms", "audiobooks", "movies", "notifications", "podcasts",
-        "recordings", "ringtones", "screenshots")
+        "recordings", "ringtones", "screenshots", "bluetooth", "camera", "fonts", "media")
 
     data class Result(val removed: List<File>, val skipped: List<File>, val cancelled: Boolean)
 
     private fun contents(dir: File): Array<File>? = try {
-        if (dir.canonicalFile != dir || !dir.isDirectory || !dir.canRead()) null
+        if (!dir.isDirectory || dir.canonicalFile != dir || !dir.canRead()) null
         else list(dir)
     } catch (_: IOException) {
         null

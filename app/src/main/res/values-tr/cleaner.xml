@@ -1,0 +1,18 @@
+<resources>
+    <string name="clean_title">Boş klasör temizleyici</string>
+    <string name="clean_scan">Seçili depolamayı tara</string>
+    <string name="clean_count">Alt klasörler silinince boşalabilecekler dahil %1$d aday</string>
+    <string name="clean_stopped">Durduruldu.</string>
+    <string name="clean_result">Silinen %1$d · Atlanan %2$d</string>
+    <string name="clean_fail">Depolamaya erişilemiyor. İzinleri ve kartı kontrol edin.</string>
+    <string name="clean_none">Seçimi kaldır</string>
+    <string name="clean_exclude">Hariç tut</string>
+    <string name="clean_restore">Yeniden dahil et ve elle tara · %1$s</string>
+    <string name="clean_confirm">Seçilen %1$d klasör silinsin mi?</string>
+    <string name="clean_warning">Silme kalıcıdır. Yalnızca silme anında boş olan klasörler kaldırılır. İptal, silinmiş klasörleri geri getirmez.</string>
+    <string name="restricted_notice">Android burada dosyaları gizleyebilir. Wi-Fi gerekmeden sistemin Dosyalar uygulamasını deneyin. Cihazınız erişimi yine de kısıtlayabilir.</string>
+    <string name="restricted_open">Sistem Dosyalar uygulamasında aç</string>
+    <string name="restricted_missing">Sistem Dosyalar uygulaması bu konumu açamadı.</string>
+    <string name="restricted_usb">Alternatif olarak güvenilir bir bilgisayara USB kablosuyla bağlanın, ekran kilidini açın ve Dosya aktarımı seçeneğini seçin. Klasör görünmüyorsa dosyaları ilgili uygulamadan dışa aktarın.</string>
+    <string name="restricted_import">Erişilebilen dosyaları İndirilenler klasörüne kopyala</string>
+</resources>

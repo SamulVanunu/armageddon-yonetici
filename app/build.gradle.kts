@@ -24,8 +24,8 @@ android {
         applicationId = "com.armageddon.yonetici"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.3.1"
+        versionCode = 8
+        versionName = "1.3.2-test"
         listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"${cloudId(it)}\"") }
         buildConfigField("boolean", "GOOGLE_DRIVE", (cloudId("GOOGLE_DRIVE") == "evet").toString())
         buildConfigField("String", "UPDATE_URL", "\"" + ((findProperty("guncellemeAdresi") as String?) ?: "https://api.github.com/repos/SamulVanunu/armageddon-yonetici/releases/latest") + "\"")

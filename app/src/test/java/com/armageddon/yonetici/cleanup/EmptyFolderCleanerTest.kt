@@ -77,4 +77,43 @@ class EmptyFolderCleanerTest {
         val outside = setOf(root, root.parentFile)
         assertEquals(outside, cleaner.removeSelected(outside) { error("unexpected") }.skipped.toSet())
     }
+
+    @Test fun exclusionAddedAfterScanning() {
+        val dir = folder("outer/child")
+        val selected = EmptyFolderCleaner(root).scan().toSet()
+        val result = EmptyFolderCleaner(root, setOf(dir)).removeSelected(selected) { error("unexpected") }
+        assertEquals(selected, result.skipped.toSet())
+    }
+
+    @Test fun cancelAfterFirstRemoval() {
+        val leaf = folder("one/two")
+        val cleaner = EmptyFolderCleaner(root)
+        var cancel = false
+        val result = cleaner.removeSelected(cleaner.scan().toSet(), { cancel }) {
+            cancel = true
+            remove(it)
+        }
+        assertTrue(result.cancelled)
+        assertEquals(listOf(leaf), result.removed)
+        assertTrue(leaf.parentFile.exists())
+    }
+
+    @Test fun unreadableAtConfirmation() {
+        val dir = folder("folder")
+        val result = EmptyFolderCleaner(root) {
+            if (it == dir) throw SecurityException()
+            it.listFiles()
+        }.removeSelected(setOf(dir)) { error("unexpected") }
+        assertEquals(listOf(dir), result.skipped)
+    }
+
+    @Test fun replacementFileSurvives() {
+        val dir = folder("replace")
+        val cleaner = EmptyFolderCleaner(root)
+        val selected = cleaner.scan().toSet()
+        check(remove(dir))
+        dir.writeText("keep")
+        assertEquals(listOf(dir), cleaner.removeSelected(selected) { error("unexpected") }.skipped)
+        assertEquals("keep", dir.readText())
+    }
 }

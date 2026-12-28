@@ -62,6 +62,8 @@ import java.time.temporal.ChronoUnit
 
 @Composable
 fun AnalysisScreen(vm: Vm) {
+    var cleaning by remember { mutableStateOf(false) }
+    if (cleaning) { CleanerScreen(vm) { cleaning = false }; return }
     val version by vm.ops.version.collectAsState()
     val vol = vm.volumes.firstOrNull { it.type == VolumeType.INTERNAL }
     LaunchedEffect(Unit) { vm.watchVolumes() }
@@ -70,14 +72,15 @@ fun AnalysisScreen(vm: Vm) {
     val large by produceState(emptyList<FileItem>(), version) { value = withContext(Dispatchers.IO) { vm.app.media.query(Category.LARGE, 5) } }
     val trash by produceState(0L, version, vm.volumes) { value = withContext(Dispatchers.IO) { Trash.list(vm.roots).sumOf { it.size } } }
     val menu = LocalFileMenu.current
-    if (vol != null) Pull(vm.measuring, { vm.refreshStorage() }) { AnalysisContent(vol, vm.usage, remember(vol) { vm.prefs.usageHistory() }, large, trash, { vm.open(it) }, { menu.open(it, large) }, { menu.more(it) }, if (vm.screen == Screen.Analysis) ({ vm.back() }) else null, vm.usageAt, vm.measuring) { vm.refreshStorage() } }
+    if (vol != null) Pull(vm.measuring, { vm.refreshStorage() }) { AnalysisContent(vol, vm.usage, remember(vol) { vm.prefs.usageHistory() }, large, trash, { vm.open(it) }, { menu.open(it, large) }, { menu.more(it) }, if (vm.screen == Screen.Analysis) ({ vm.back() }) else null, vm.usageAt, vm.measuring, onClean = { cleaning = true }) { vm.refreshStorage() } }
 }
 
 @Composable
-fun AnalysisContent(vol: Volume, u: Usage?, history: List<Pair<LocalDate, Long>>, large: List<FileItem>, trash: Long, onScreen: (Screen) -> Unit, onFile: (FileItem) -> Unit, onMore: (FileItem) -> Unit, onBack: (() -> Unit)? = null, at: Long = 0, busy: Boolean = false, onRefresh: () -> Unit = {}) {
+fun AnalysisContent(vol: Volume, u: Usage?, history: List<Pair<LocalDate, Long>>, large: List<FileItem>, trash: Long, onScreen: (Screen) -> Unit, onFile: (FileItem) -> Unit, onMore: (FileItem) -> Unit, onBack: (() -> Unit)? = null, at: Long = 0, busy: Boolean = false, onClean: (() -> Unit)? = null, onRefresh: () -> Unit = {}) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
             TopBar(stringResource(R.string.storage_analysis), onBack) { RefreshBtn(busy, onRefresh) }
+            if (onClean != null) androidx.compose.material3.OutlinedButton(onClick = onClean, modifier = Modifier.padding(horizontal = 18.dp).fillMaxWidth().tvRing()) { Text(stringResource(R.string.clean_title)) }
             val t = if (at > 0) java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()) else null
             Text(if (busy) stringResource(R.string.counting) else if (t != null) stringResource(R.string.updated_at, t.format(java.time.format.DateTimeFormatter.ofPattern(if (t.toLocalDate() == LocalDate.now()) "HH:mm" else "d MMMM HH:mm", androidx.compose.ui.platform.LocalConfiguration.current.locales[0]))) else "", Modifier.padding(start = 20.dp, bottom = 6.dp), color = ak.dim, fontSize = 14.sp)
         }

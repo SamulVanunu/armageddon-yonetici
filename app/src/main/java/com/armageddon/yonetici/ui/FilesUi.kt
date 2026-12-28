@@ -193,12 +193,19 @@ fun BrowserScreen(vm: Vm) {
     var loaded by remember { mutableStateOf<Pair<String, List<FileItem>?>?>(null) }
     LaunchedEffect(path, version, s.sort, s.showHidden) {
         loaded = path to withContext(Dispatchers.IO) {
-            File(path).listFiles()?.filter { it.name != Trash.DIR && (s.showHidden || !it.name.startsWith(".")) }?.map { FileItem.from(it) }?.let { sortItems(it, s.sort) }
+            try { File(path).listFiles() } catch (_: SecurityException) { null }?.filter { it.name != Trash.DIR && (s.showHidden || !it.name.startsWith(".")) }?.map { FileItem.from(it) }?.let { sortItems(it, s.sort) }
         }
     }
     val items = loaded?.takeIf { it.first == path }
     val list = items?.second.orEmpty()
     val vol = vm.volumes.filter { path == it.root || path.startsWith(it.root + "/") }.maxByOrNull { it.root.length }
+    val relative = vol?.let { path.removePrefix(it.root + "/") }
+    if (android.os.Build.VERSION.SDK_INT >= 30 && vol != null && relative != null &&
+        (relative == "Android/data" || relative == "Android/obb") &&
+        items != null && items.second.isNullOrEmpty()) {
+        RestrictedFolder(vm, relative, if (vol.root == vm.internalRoot) "primary" else File(vol.root).name)
+        return
+    }
     var menu by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
 
@@ -244,6 +251,15 @@ fun BrowserScreen(vm: Vm) {
                 parts.forEachIndexed { i, p -> Text("›", color = ak.dim, fontSize = 18.sp); Crumb(p, i == parts.lastIndex) { vm.openFolder(root + "/" + parts.take(i + 1).joinToString("/")) } }
             }
             ViewToggle(vm, s.grid)
+        }
+        if (relative == "Android" && android.os.Build.VERSION.SDK_INT >= 30 && !vm.selecting) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                for (child in listOf("data", "obb")) {
+                    androidx.compose.material3.OutlinedButton(onClick = { vm.openFolder(File(path, child).path) }) {
+                        Text("Android/$child")
+                    }
+                }
+            }
         }
         Box(Modifier.weight(1f)) {
             when {
