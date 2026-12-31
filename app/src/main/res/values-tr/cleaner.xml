@@ -10,9 +10,16 @@
     <string name="clean_restore">Yeniden dahil et ve elle tara · %1$s</string>
     <string name="clean_confirm">Seçilen %1$d klasör silinsin mi?</string>
     <string name="clean_warning">Silme kalıcıdır. Yalnızca silme anında boş olan klasörler kaldırılır. İptal, silinmiş klasörleri geri getirmez.</string>
-    <string name="restricted_notice">Android burada dosyaları gizleyebilir. Wi-Fi gerekmeden sistemin Dosyalar uygulamasını deneyin. Cihazınız erişimi yine de kısıtlayabilir.</string>
+    <string name="restricted_notice">Android 11 ve üstünde bu klasör kısıtlıdır. Sistem seçime izin verirse Armageddon okuma iznini hatırlar.</string>
+    <string name="restricted_access">Klasör erişimi</string>
+    <string name="restricted_select">Klasör seç</string>
+    <string name="restricted_saved">Kayıtlı klasörler</string>
+    <string name="restricted_wrong_folder">Bu cihazda %1$s veya içindeki bir klasör için okuma izni alınamadı.</string>
+    <string name="restricted_expired">Klasör okunamıyor. İzin kaldırılmış veya depolama alanı çıkarılmış olabilir.</string>
+    <string name="restricted_empty">Görüntülenebilen dosya yok.</string>
+    <string name="restricted_copy">İndirilenler klasörüne kopyalansın mı?</string>
     <string name="restricted_open">Sistem Dosyalar uygulamasında aç</string>
     <string name="restricted_missing">Sistem Dosyalar uygulaması bu konumu açamadı.</string>
-    <string name="restricted_usb">Alternatif olarak güvenilir bir bilgisayara USB kablosuyla bağlanın, ekran kilidini açın ve Dosya aktarımı seçeneğini seçin. Klasör görünmüyorsa dosyaları ilgili uygulamadan dışa aktarın.</string>
+    <string name="restricted_usb">Klasör seçilemiyorsa dosyaları ilgili uygulamadan dışa aktarabilir veya USB ile güvendiğin bir bilgisayarda Dosya aktarımı seçeneğini deneyebilirsin.</string>
     <string name="restricted_import">Erişilebilen dosyaları İndirilenler klasörüne kopyala</string>
 </resources>

@@ -22,7 +22,8 @@ import com.armageddon.yonetici.data.Archives
 import com.armageddon.yonetici.data.Backup
 import com.armageddon.yonetici.data.extOf
 import com.armageddon.yonetici.data.Category
-import com.armageddon.yonetici.data.Conflict
+import com.armageddon.yonetici.data.Collision
+import com.armageddon.yonetici.data.Resolution
 import com.armageddon.yonetici.data.Disk
 import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.hiddenByXiaomi
@@ -78,7 +79,7 @@ sealed interface Dialog {
     data class Compress(val items: List<FileItem>) : Dialog
     data class Extract(val file: String, val picks: Set<String>, val base: String, val bytes: Long, val locked: Boolean, val password: String, val bad: Boolean = false) : Dialog
     data class Details(val items: List<FileItem>) : Dialog
-    data class Conflicts(val files: List<File>, val dest: File, val move: Boolean, val names: List<String>) : Dialog
+    data class Conflicts(val files: List<File>, val dest: File, val move: Boolean, val collisions: List<Collision>) : Dialog
     data class Confirm(@param:StringRes val title: Int, val text: String, @param:StringRes val ok: Int, val danger: Boolean = false, val action: () -> Unit) : Dialog
     data class Delete(val files: List<File>) : Dialog
     data object SortMenu : Dialog
@@ -308,17 +309,31 @@ class Vm(application: Application) : AndroidViewModel(application) {
         val c = clip ?: return
         val d = File(dest)
         viewModelScope.launch {
-            val names = withContext(Dispatchers.IO) { FileOps.conflicts(c.files, d).map { it.name } }
-            if (names.isEmpty()) transfer(c.files, d, c.cut, Conflict.KEEP_BOTH) else dialog = Dialog.Conflicts(c.files, d, c.cut, names)
+            val plan = try {
+                withContext(Dispatchers.IO) {
+                    val files = c.files.distinct().filterNot { c.cut && it.parentFile?.canonicalFile == d.canonicalFile }
+                    Dialog.Conflicts(files, d, c.cut, FileOps.inspect(files, d))
+                }
+            } catch (e: java.io.IOException) {
+                ops.say(ops.errorText(e))
+                return@launch
+            }
+            if (clip !== c || dialog != null) return@launch
+            if (plan.files.isEmpty()) { clip = null; say(R.string.same_destination) }
+            else if (plan.collisions.isEmpty()) transfer(plan, emptyMap())
+            else dialog = plan
         }
     }
 
-    fun transfer(files: List<File>, dest: File, move: Boolean, conflict: Conflict) {
+    fun transfer(plan: Dialog.Conflicts, choices: Map<File, Resolution>) {
         clip = null
-        ops.run(if (move) R.string.op_moving else R.string.op_copying, { _: Unit ->
-            if (move) files.forEach { if (!it.exists() && File(dest, it.name).exists()) prefs.moved(it.path, File(dest, it.name).path) }
-            Msg(app.loc.resources.getQuantityString(if (move) R.plurals.moved else R.plurals.copied, files.size, files.size))
-        }) { p -> if (move) FileOps.move(files, dest, conflict, p) else FileOps.copy(files, dest, conflict, p) }
+        ops.run(if (plan.move) R.string.op_moving else R.string.op_copying, { results: Map<File, File> ->
+            if (plan.move) results.forEach { (src, dst) -> prefs.moved(src.path, dst.path) }
+            val count = results.size
+            val skipped = plan.files.size - count
+            val message = app.loc.resources.getQuantityString(if (plan.move) R.plurals.moved else R.plurals.copied, count, count)
+            Msg(if (skipped == 0) message else message + " " + str(R.string.skip_count, skipped))
+        }, canPause = true) { p -> FileOps.transfer(plan.files, plan.dest, plan.move, plan.collisions, choices, p) }
     }
 
     fun delete(items: List<FileItem>) {
@@ -506,7 +521,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
     /** Açılabilen türleri uygulama içinde gösterir; kalanlar için false döner. */
     fun view(item: FileItem, siblings: List<FileItem>): Boolean {
         if (item.isDir) { openFolder(item.path); return true }
-        if (extOf(item.name) in Backup.bundleExt) { dialog = Dialog.Install(item.file); return true }
+        if (extOf(item.name) == "apk" || extOf(item.name) in Backup.bundleExt) { dialog = Dialog.Install(item.file); return true }
         if (hiddenByXiaomi(item.name)) { dialog = Dialog.CannotOpen(item.name, item.path, null); return true }
         val same = siblings.filter { it.kind == item.kind }.map { it.path }.ifEmpty { listOf(item.path) }
         val i = same.indexOf(item.path).coerceAtLeast(0)

@@ -12,10 +12,6 @@ val signing = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
-// Bulut hizmetlerine uygulamayı tanıtan kimlikler. Boş olan hizmet uygulamada görünmez. Box'ın gizli anahtarı dosyaya yazılmaz, ortamdan okunur.
-val cloud = Properties().apply { val f = rootProject.file("bulut.properties"); if (f.exists()) f.inputStream().use { load(it) } }
-fun cloudId(k: String) = (System.getenv(k) ?: cloud.getProperty(k) ?: "").trim().also { require(it.all { c -> c.isLetterOrDigit() || c in "-_." }) { k } }
-
 android {
     namespace = "com.armageddon.yonetici"
     compileSdk = 36
@@ -24,10 +20,11 @@ android {
         applicationId = "com.armageddon.yonetici"
         minSdk = 24
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.3.2-test"
-        listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"${cloudId(it)}\"") }
-        buildConfigField("boolean", "GOOGLE_DRIVE", (cloudId("GOOGLE_DRIVE") == "evet").toString())
+        versionCode = 9
+        versionName = "1.3.2"
+        // Bulut geçici olarak kapalı. Ortamda tanımlı olsa bile APK içine kimlik ekleme.
+        listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"\"") }
+        buildConfigField("boolean", "GOOGLE_DRIVE", "false")
         buildConfigField("String", "UPDATE_URL", "\"" + ((findProperty("guncellemeAdresi") as String?) ?: "https://api.github.com/repos/SamulVanunu/armageddon-yonetici/releases/latest") + "\"")
     }
     androidResources { localeFilters += listOf("en", "tr") }

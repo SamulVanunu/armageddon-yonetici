@@ -7,6 +7,15 @@ import java.util.concurrent.CancellationException
 
 enum class Conflict { SKIP, REPLACE, KEEP_BOTH }
 
+data class Resolution(val action: Conflict, val newName: String? = null)
+data class EntryInfo(val directory: Boolean, val bytes: Long, val modified: Long) {
+    constructor(f: File) : this(f.isDirectory, f.length(), f.lastModified())
+}
+data class Collision(
+    val source: File, val incoming: EntryInfo, val existing: EntryInfo,
+    val replaceAllowed: Boolean, val same: Boolean, val withinBatch: Boolean,
+)
+
 class Progress(val onChange: (Progress) -> Unit = {}) {
     @Volatile var total = 0L
     @Volatile var done = 0L
@@ -14,8 +23,29 @@ class Progress(val onChange: (Progress) -> Unit = {}) {
     @Volatile var cancelled = false
     val touched = ArrayList<String>()
     private var last = 0L
+    private val started = System.nanoTime()
+    private var pauseAt = 0L
+    private var pausedTime = 0L
+    @Volatile var paused = false
+        private set
 
-    fun check() { if (cancelled || Thread.currentThread().isInterrupted) throw CancellationException() }
+    @Synchronized fun togglePause() {
+        if (paused) pausedTime += System.nanoTime() - pauseAt else pauseAt = System.nanoTime()
+        paused = !paused
+        onChange(this)
+    }
+
+    @Synchronized fun bytesPerSecond(): Long {
+        val elapsed = (if (paused) pauseAt else System.nanoTime()) - started - pausedTime
+        return if (elapsed < 500_000_000L) 0L else (done.toDouble() * 1e9 / elapsed).toLong()
+    }
+
+    fun check() {
+        while (paused && !cancelled) {
+            try { Thread.sleep(80) } catch (_: InterruptedException) { throw CancellationException() }
+        }
+        if (cancelled || Thread.currentThread().isInterrupted) throw CancellationException()
+    }
     fun add(n: Long) {
         done += n
         val now = System.nanoTime()
@@ -46,7 +76,74 @@ object FileOps {
     }
 
     fun conflicts(sources: List<File>, dest: File): List<File> =
-        sources.filter { it.parentFile?.canonicalPath != dest.canonicalPath && File(dest, it.name).exists() }
+        inspect(sources, dest).map { it.source }
+
+    fun inspect(sources: List<File>, dest: File): List<Collision> {
+        val reserved = mutableMapOf<String, File>()
+        return sources.mapNotNull { src ->
+            val target = File(dest, src.name)
+            val previous = reserved.put(src.name, src)
+            val exists = target.exists()
+            val other = if (exists) target else previous ?: return@mapNotNull null
+            val same = src.canonicalFile == other.canonicalFile
+            val allowed = exists && previous == null && !same && !isLink(other) &&
+                src.isDirectory == other.isDirectory && !src.canonicalFile.startsWith(other.canonicalFile)
+            Collision(src, EntryInfo(src), EntryInfo(other), allowed, same, previous != null)
+        }
+    }
+
+    /** Resolve the entire selection before writing. Never replace a new, unreviewed target. */
+    fun transfer(sources: List<File>, dest: File, move: Boolean, collisions: List<Collision>,
+                 choices: Map<File, Resolution>, p: Progress): Map<File, File> {
+        val conflicts = collisions.associateBy { it.source }
+        val todo = sources.filter { src ->
+            if (src in conflicts) require(src in choices)
+            choices[src]?.action != Conflict.SKIP && !(move && src.parentFile?.canonicalFile == dest.canonicalFile)
+        }
+        todo.forEach { guardInside(it, dest) }
+        val sizes = todo.associateWith { p.check(); sizeOf(it) }
+        p.total = sizes.values.sum()
+        if (!move && todo.isNotEmpty()) ensureSpace(dest, p.total)
+        val completed = linkedMapOf<File, File>()
+        for (src in todo) {
+            p.check()
+            val choice = choices[src] ?: Resolution(Conflict.KEEP_BOTH)
+            val name = choice.newName
+            if (name != null) require(isValidName(name) && choice.action == Conflict.KEEP_BOTH)
+            val target = when {
+                name != null -> File(dest, name).also { if (it.exists()) throw FileAlreadyExistsException(it) }
+                choice.action == Conflict.REPLACE -> File(dest, src.name).also {
+                    val reviewed = conflicts.getValue(src)
+                    if (!reviewed.replaceAllowed || isLink(it) || !it.exists() ||
+                        EntryInfo(it) != reviewed.existing || it.canonicalFile == src.canonicalFile)
+                        throw FileAlreadyExistsException(it)
+                }
+                else -> freeName(dest, src.name, src.isDirectory)
+            }
+            guardInside(src, target)
+            if (isLink(src) || isLink(target)) throw IOException(src.path)
+            val bytes = sizes.getValue(src)
+            if (move) {
+                p.file(src.name)
+                if (!target.exists() && Disk.bridge?.handles(target) != true) {
+                    val old = tree(src)
+                    if (Disk.rename(src, target)) {
+                        p.touched += old
+                        p.touched += tree(target)
+                        p.add(bytes)
+                        completed[src] = target
+                        continue
+                    }
+                }
+                ensureSpace(dest, bytes)
+            }
+            if (copyInto(src, dest, choice.action, p, target.name)) {
+                if (move) deleteTree(src, p)
+                completed[src] = target
+            }
+        }
+        return completed
+    }
 
     private fun guardInside(src: File, dest: File) {
         val s = src.canonicalPath
@@ -95,9 +192,10 @@ object FileOps {
         if (f.isDirectory) f.walkTopDown().take(20_000).map { it.path }.toList() else listOf(f.path)
 
     /** Her şey kopyalandıysa true döner. Atlanan dosya varsa kaynak silinmemelidir. */
-    private fun copyInto(src: File, destDir: File, conflict: Conflict, p: Progress): Boolean {
+    private fun copyInto(src: File, destDir: File, conflict: Conflict, p: Progress, name: String = src.name): Boolean {
         p.check()
-        var target = File(destDir, src.name)
+        var target = File(destDir, name)
+        if (isLink(src) || isLink(target)) throw IOException(src.path)
         if (src.isDirectory) {
             if (target.exists() && (conflict == Conflict.KEEP_BOTH || !target.isDirectory)) {
                 if (conflict == Conflict.SKIP) { p.add(sizeOf(src)); return false }
@@ -123,6 +221,7 @@ object FileOps {
 
     /** Önce geçici dosyaya yazar. Yarıda kalırsa hedefteki eski dosya bozulmaz. */
     fun copyFile(src: File, target: File, p: Progress) {
+        val original = if (target.exists()) EntryInfo(target) else null
         p.file(src.name)
         val tmp = File(target.parentFile, ".${System.nanoTime()}.part")
         try {
@@ -140,10 +239,20 @@ object FileOps {
                 }
             }
             if (tmp.length() != src.length()) throw IOException("size mismatch: ${src.name}")
-            if (Disk.bridge?.handles(target) == true && target.exists()) Disk.delete(target)
-            if (!Disk.rename(tmp, target)) {
-                if (!(target.exists() && Disk.delete(target) && Disk.rename(tmp, target))) throw IOException(target.path)
-            }
+            p.check()
+            if (isLink(target) || (if (target.exists()) EntryInfo(target) else null) != original)
+                throw FileAlreadyExistsException(target)
+            if (Disk.bridge?.handles(target) == true && target.exists()) {
+                // SAF cannot atomically replace. Save the previous file until the rename succeeds.
+                val old = File(target.parentFile, ".${System.nanoTime()}.old")
+                if (!Disk.rename(target, old)) throw IOException(target.path)
+                try {
+                    if (!Disk.rename(tmp, target)) throw IOException(target.path)
+                } finally {
+                    if (!target.exists()) Disk.rename(old, target)
+                }
+                Disk.delete(old)
+            } else if (!Disk.rename(tmp, target)) throw IOException(target.path)
             target.setLastModified(src.lastModified())
             p.touched += target.path
         } finally {

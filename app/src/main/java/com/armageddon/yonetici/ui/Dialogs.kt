@@ -115,7 +115,7 @@ fun NameDialog(title: String, initial: String, selectBase: Boolean, okText: Stri
 }
 
 @Composable
-private fun Line(k: String, v: String) = Column(Modifier.padding(vertical = 6.dp)) { Text(k, color = ak.dim, fontSize = 14.sp); Text(v, color = ak.text, fontSize = 16.sp) }
+internal fun Line(k: String, v: String) = Column(Modifier.padding(vertical = 6.dp)) { Text(k, color = ak.dim, fontSize = 14.sp); Text(v, color = ak.text, fontSize = 16.sp) }
 
 @Composable
 fun <T> Choice(title: String, options: List<Pair<T, String>>, current: T, onClose: () -> Unit, onPick: (T) -> Unit) = Box2(title, onClose, {}, true) {
@@ -182,20 +182,13 @@ fun Dialogs(vm: Vm) {
                 if (one != null) Line(stringResource(R.string.d_date), java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.LONG, java.text.DateFormat.SHORT, androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).format(one.modified))
             }
         }
-        is Dialog.Conflicts -> Box2(pluralStringResource(R.plurals.conflict_title, d.names.size, d.names.size), close, {}) {
-            Text(d.names.take(3).joinToString(", ") + if (d.names.size > 3) "…" else "", Modifier.padding(bottom = 12.dp), color = ak.text, fontSize = 15.sp)
-            listOf(Conflict.KEEP_BOTH to (R.string.keep_both to R.string.keep_both_sub), Conflict.REPLACE to (R.string.replace to R.string.replace_sub), Conflict.SKIP to (R.string.skip to R.string.skip_sub)).forEach { (c, t) ->
-                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(ak.cardHi).clickable(role = Role.Button) { close(); vm.transfer(d.files, d.dest, d.move, c) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(t.first), color = ak.text, fontSize = 16.sp, fontWeight = FontWeight.Medium); Text(stringResource(t.second), fontSize = 14.sp)
-                }
-            }
-        }
+        is Dialog.Conflicts -> ConflictBox(d, close) { close(); vm.transfer(d, it) }
         is Dialog.Confirm -> Box2(stringResource(d.title), close, { MainBtn(stringResource(d.ok), { close(); d.action() }, danger = d.danger) }) { Text(d.text, fontSize = 16.sp) }
         is Dialog.Delete -> DeleteBox(d.files.size, d.files.singleOrNull()?.name, close) { forever -> close(); if (forever) vm.erase(d.files) else vm.toTrash(d.files) }
         is Dialog.CannotOpen -> CannotOpen(vm, d, close)
         Dialog.SortMenu -> SortDialog(vm, close)
         is Dialog.Place -> Choice(stringResource(d.title), (d.options + if (d.current.isNotEmpty() && d.options.none { it.first == d.current }) listOf(d.current to vm.placeName(d.current)) else emptyList()) + ("" to stringResource(R.string.choose_folder)), d.current.ifEmpty { " " }, close) { d.pick(it) }
-        is Dialog.Install -> Box2(stringResource(R.string.install_title), close, { MainBtn(stringResource(R.string.install), { close(); vm.install(d.file) }) }) { Text(d.file.name, color = ak.text, fontSize = 16.sp, lineHeight = 22.sp); Text(stringResource(R.string.install_text), Modifier.padding(top = 10.dp), fontSize = 15.sp, lineHeight = 21.sp) }
+        is Dialog.Install -> InstallBox(vm, d.file, close)
     }
 }
 

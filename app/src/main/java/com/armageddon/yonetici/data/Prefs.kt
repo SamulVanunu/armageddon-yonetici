@@ -32,6 +32,10 @@ data class Settings(
     /** Sormadan kabul edilen cihazlar: "parmak izi|ad". */
     val trusted: List<String> = emptyList(),
     val updates: Boolean = true,
+    val homeOrder: List<String> = emptyList(),
+    val tvOrder: List<String> = emptyList(),
+    val showRecents: Boolean = true,
+    val showVideos: Boolean = true,
 )
 
 class Prefs(c: Context) {
@@ -55,6 +59,8 @@ class Prefs(c: Context) {
         tv = enumOf("tv", TvMode.AUTO),
         backupDir = sp.getString("backupDir", "").orEmpty(), backupLast = sp.getBoolean("backupLast", false),
         nearName = sp.getString("nearName", "").orEmpty(), nearDir = sp.getString("nearDir", "").orEmpty(), nearAlways = sp.getBoolean("nearAlways", false),
+        homeOrder = strings("homeOrder"), tvOrder = strings("tvOrder"),
+        showRecents = sp.getBoolean("showRecents", true), showVideos = sp.getBoolean("showVideos", true),
         trusted = strings("trusted"), updates = sp.getBoolean("updates", true),
     )
 
@@ -66,6 +72,8 @@ class Prefs(c: Context) {
             .putBoolean("hidden", s.showHidden).putInt("trashDays", s.trashDays).putBoolean("askDelete", s.askDelete).putLong("trashSeen", s.trashSeen)
             .putBoolean("appLock", s.appLock).putString("fav", JSONArray(s.favorites).toString())
             .putString("backupDir", s.backupDir).putBoolean("backupLast", s.backupLast).putString("nearName", s.nearName).putString("nearDir", s.nearDir)
+            .putString("homeOrder", JSONArray(s.homeOrder).toString()).putString("tvOrder", JSONArray(s.tvOrder).toString())
+            .putBoolean("showRecents", s.showRecents).putBoolean("showVideos", s.showVideos)
             .putBoolean("nearAlways", s.nearAlways).putString("trusted", JSONArray(s.trusted).toString()).putBoolean("updates", s.updates).apply()
     }
 

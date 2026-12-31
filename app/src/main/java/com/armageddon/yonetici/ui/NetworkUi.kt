@@ -75,28 +75,32 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+internal val serverProtocols = Protocol.entries.filterNot { it.cloud }
+
 @Composable
 fun NetworkScreen(vm: Vm) {
     var n by remember { mutableIntStateOf(0) }
-    val list = remember(n) { vm.app.servers.list() }
-    var edit by remember { mutableStateOf<Server?>(null) }; var adding by remember { mutableStateOf(false) }; var dav by remember { mutableStateOf<Dav?>(null) }
-    val opened = { s: Server -> n++; vm.open(Screen.Remote(s)) }
-    val login = rememberCloudLogin(vm, opened)
-    edit?.let { s -> if (s.protocol == Protocol.WEBDAV) DavBox(vm, Dav.of(s), s, { edit = null }) { n++ } else ServerDialog(s, { edit = null }) { vm.app.servers.save(it); n++ } }
-    dav?.let { DavBox(vm, it, null, { dav = null }, opened) }
-    val picker = rememberDocPicker(vm); val sending = vm.clip?.takeIf { !it.cut }?.files.orEmpty()
-    if (adding) AddBox(vm.app.clouds.offered, { adding = false }, login, { dav = it }, picker?.get) { edit = Server(name = "", protocol = Protocol.SMB, host = "", port = 445, path = "/", user = "", password = "") }
-    NetworkContent(list, sending.size, { vm.back() }, { adding = true }, { vm.open(Screen.Remote(it)) }, { edit = it }, { vm.clip = null }, picker?.let { d -> if (sending.isEmpty()) d.get else if (sending.any { it.isDirectory }) null else ({ vm.clip = null; d.put(sending) }) }) { s ->
-        vm.dialog = Dialog.Confirm(if (s.protocol.cloud) R.string.remove_account else R.string.remove_server, vm.app.loc.getString(if (s.protocol.cloud) R.string.remove_account_text else R.string.remove_server_text, s.name), R.string.remove, true) { vm.app.clouds.remove(s); n++ }
+    // Only network servers in 1.3.2. Keep the encrypted cloud accounts intact.
+    val list = remember(n) { vm.app.servers.list().filterNot { it.protocol.cloud && !vm.app.clouds.accountsEnabled } }
+    var edit by remember { mutableStateOf<Server?>(null) }
+    edit?.let { s -> ServerDialog(s, { edit = null }) { vm.app.servers.save(it); n++ } }
+    val sending = vm.clip?.takeIf { !it.cut }?.files.orEmpty()
+    NetworkContent(list, sending.size, { vm.back() }, {
+        edit = Server(name = "", protocol = Protocol.SMB, host = "", port = 445, path = "/", user = "", password = "")
+    }, { vm.open(Screen.Remote(it)) }, { edit = it }, { vm.clip = null }) { s ->
+        vm.dialog = Dialog.Confirm(R.string.remove_server, vm.app.loc.getString(R.string.remove_server_text, s.name), R.string.remove, true) {
+            vm.app.servers.remove(s)
+            n++
+        }
     }
 }
 @Composable
 fun NetworkContent(list: List<Server>, sending: Int, onBack: () -> Unit, onAdd: () -> Unit, onOpen: (Server) -> Unit, onEdit: (Server) -> Unit, onCancel: () -> Unit, picker: (() -> Unit)? = null, onRemove: (Server) -> Unit) {
     Column(Modifier.fillMaxSize()) {
-        TopBar(stringResource(R.string.network), onBack) { Ic(Icons.Rounded.Add, stringResource(R.string.add_account), onAdd) }
+        TopBar(stringResource(R.string.network), onBack) { Ic(Icons.Rounded.Add, stringResource(R.string.add_server_local), onAdd) }
         Box(Modifier.weight(1f)) {
-            if (list.isEmpty()) Empty(Icons.Rounded.Cloud, stringResource(R.string.no_servers), stringResource(R.string.no_servers_sub)) {
-                MainBtn(stringResource(R.string.add_account), onAdd)
+            if (list.isEmpty()) Empty(Icons.Rounded.Lan, stringResource(R.string.no_servers), stringResource(R.string.no_servers_sub)) {
+                MainBtn(stringResource(R.string.add_server_local), onAdd)
                 if (picker != null) TextBtn(stringResource(if (sending > 0) R.string.picker_put else R.string.picker_get), picker)
             }
             else LazyColumn(Modifier.fillMaxSize().padding(top = 6.dp)) {
@@ -118,7 +122,7 @@ fun NetworkContent(list: List<Server>, sending: Int, onBack: () -> Unit, onAdd: 
             }
         }
         if (sending > 0) Row(Modifier.fillMaxWidth().background(ak.cardHi).navigationBarsPadding().padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(pluralStringResource(R.plurals.pick_account, sending, sending), Modifier.weight(1f), color = ak.text, fontSize = 15.sp, lineHeight = 21.sp); TextBtn(stringResource(R.string.cancel), onCancel)
+            Text(if (list.any { it.protocol.cloud }) pluralStringResource(R.plurals.pick_account, sending, sending) else stringResource(R.string.server_choose, sending), Modifier.weight(1f), color = ak.text, fontSize = 15.sp, lineHeight = 21.sp); TextBtn(stringResource(R.string.cancel), onCancel)
         }
     }
 }
@@ -139,7 +143,7 @@ private fun ServerDialog(s: Server, onClose: () -> Unit, onSave: (Server) -> Uni
         MainBtn(stringResource(R.string.save), { onClose(); onSave(s.copy(name = name.trim().ifEmpty { h }, protocol = proto, host = h, port = p!!, path = "/" + path.trim().trim('/'), user = user.trim(), password = pass)) }, enabled = hostOk && p != null)
     }, keep = true) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Protocol.entries.filter { !it.cloud }.forEach { x -> FilterChip(proto == x, { if (port == proto.port.toString()) port = x.port.toString(); proto = x }, { Text(x.name, fontSize = 15.sp) }) }
+            serverProtocols.forEach { x -> FilterChip(proto == x, { if (port == proto.port.toString()) port = x.port.toString(); proto = x }, { Text(x.name, fontSize = 15.sp) }) }
         }
         if (proto == Protocol.FTP) Text(stringResource(R.string.ftp_warning), Modifier.padding(vertical = 4.dp), fontSize = 14.sp)
         @Composable fun field(v: String, l: Int, type: KeyboardType = KeyboardType.Text, secret: Boolean = false, set: (String) -> Unit) = OutlinedTextField(v, set, Modifier.fillMaxWidth().tvEdit().padding(vertical = 3.dp), label = { Text(stringResource(l)) }, singleLine = true,
@@ -155,6 +159,10 @@ private fun ServerDialog(s: Server, onClose: () -> Unit, onSave: (Server) -> Uni
 
 @Composable
 fun RemoteScreen(vm: Vm, s: Server) {
+    if (s.protocol.cloud && !vm.app.clouds.accountsEnabled) {
+        LaunchedEffect(s.id) { vm.back() }
+        return
+    }
     val drive = s.protocol == Protocol.GDRIVE
     var path by rememberSaveable(s.id) { mutableStateOf(if (drive) "/" + DriveFs.MINE else s.path.ifEmpty { "/" }) }
     var items by remember { mutableStateOf<List<RemoteItem>?>(null) }

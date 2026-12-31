@@ -311,7 +311,7 @@
     <string name="limited_note">Sınırlı erişim: yalnız fotoğraf, video ve müzik gösteriliyor</string>
     <string name="perm_tv_missing">Bazı TV\'lerde bu ayar çıkmaz. Ayarlar, Uygulamalar, Özel uygulama erişimi altında da olabilir. Orada da yoksa yalnız medya dosyalarıyla devam et.</string>
     <string name="perm_media_only">Yalnız fotoğraf, video ve müzik</string>
-    <string name="privacy_text">Armageddon Yönetici bir dosya yöneticisidir. Son güncelleme: 27 Aralık 2026.\n\nTopladığımız bilgiler\nHiçbir bilgi toplamıyoruz. Uygulamada reklam, kullanım takibi ve hesap yok. Dosyaların, dosya adların ve uygulamayı nasıl kullandığın bize ulaşmaz.\n\nDosya erişimi\nUygulama, Android\'in “Tüm dosyalara erişim” iznini yalnız senin isteğinle dosyaları göstermek, aramak, kopyalamak, taşımak, sıkıştırmak, şifrelemek ve silmek için kullanır. Hepsi telefonunda olur.\n\nBulut ve ağ\nUygulama yalnız senin eklediğin bulut hesaplarına ve sunuculara bağlanır. Dosyalar telefonunla o hizmet arasında doğrudan gider; bizden geçmez, biz göremeyiz. Şifreler ve giriş anahtarları telefonunda şifreli saklanır, hesabı kaldırınca silinir. Google Drive hesabını eklersen uygulama, Drive\'daki dosyalarını göstermek ve senin istediğin yükleme, indirme, taşıma, kopyalama, ad değiştirme ve silme işlemlerini yapmak için tam Drive erişimi ister. Drive\'daki dosyaların ve bilgilerin yalnız cihazınla Google arasında gider; bize ya da başkasına iletilmez, satılmaz, reklamda ya da yapay zekâ eğitiminde kullanılmaz. Cihazına yalnız indirdiğin ya da açtığın dosya kaydedilir; açmak için indirilen geçici kopya ekrandan çıkınca silinir. İzni istediğin zaman myaccount.google.com/connections adresinden kaldırabilirsin. Google API\'lerinden alınan bilgilerin kullanımı, Sınırlı Kullanım şartları dahil Google API Hizmetleri Kullanıcı Verileri Politikası\'na uyar. Google girişi cihazındaki Google Play hizmetleri üzerinden yapılır. “Yakındakine gönder” açıkken uygulama aynı Wi-Fi\'daki cihazlara cihaz adını ve modelini duyurur, seçtiğin dosyaları doğrudan seçtiğin cihaza yollar. Aktarım şifrelidir ve hiçbir sunucudan geçmez. Karekodla gönderirken ve “Tarayıcıdan al” açıkken veri şifresiz gider; yine yalnız aynı ağda kalır.\n\nYeni sürüm denetimi\nAçıksa uygulama günde bir kez GitHub\'a son sürüm numarasını sorar. Bu sırada GitHub, her web sitesi gibi IP adresini görür. Ayarlar\'dan kapatabilirsin. Google Play\'den kurulan sürümde bu özellik yoktur.\n\nVideolar\nUygulama bir videoda nerede kaldığını hatırlar. Bu bilgi cihazında kalır.\n\nKasa\nKasadaki dosyalar telefonunda şifrelenir. Onları açamayız ve PIN\'ini sıfırlayamayız. Parmak izini Android denetler, uygulama görmez.\n\nAPK dosyaları\nBir APK dosyasına dokunduğunda uygulama onu Android\'in kendi kurulum ekranına gönderir. Yedekten ve güncellemeden kurarken de son onayı Android sorar. Kendiliğinden hiçbir şey kurmaz.\n\nPaylaşma\nBir dosyayı paylaştığında veya başka uygulamayla açtığında dosya o uygulamaya geçer ve onun politikası geçerli olur.\n\nVerilerini silmek\nUygulamayı kaldırınca ayarlar, sunucu listesi ve kasadaki her şey silinir. Önce dosyalarını kasadan çıkar.\n\nİletişim\nhttps://github.com/SamulVanunu/armageddon-yonetici/issues</string>
+    <string name="privacy_text">Armageddon Yönetici bir dosya yöneticisidir. Son güncelleme: 31 Aralık 2026.\n\nTopladığımız bilgiler\nHiçbir bilgi toplamıyoruz. Uygulamada reklam, kullanım takibi ve hesap yok. Dosyaların, dosya adların ve uygulamayı nasıl kullandığın bize ulaşmaz.\n\nDosya erişimi\nUygulama, Android\'in “Tüm dosyalara erişim” iznini yalnız senin isteğinle dosyaları göstermek, aramak, kopyalamak, taşımak, sıkıştırmak, şifrelemek ve silmek için kullanır. Hepsi telefonunda olur.\n\nAğ bağlantıları\nBu sürümde bulut bağlantıları kapalıdır. Eski hesap bilgileri cihazda şifreli kalır. Eklediğin ağ sunucularına doğrudan bağlanırsın. “Yakındakine gönder” açıkken uygulama aynı Wi-Fi\'daki cihazlara cihaz adını ve modelini duyurur, seçtiğin dosyaları doğrudan seçtiğin cihaza yollar. Aktarım şifrelidir ve hiçbir sunucudan geçmez. Karekodla gönderirken ve “Tarayıcıdan al” açıkken veri şifresiz gider; yine yalnız aynı ağda kalır.\n\nYeni sürüm denetimi\nAçıksa uygulama günde bir kez GitHub\'a son sürüm numarasını sorar. Bu sırada GitHub, her web sitesi gibi IP adresini görür. Ayarlar\'dan kapatabilirsin. Google Play\'den kurulan sürümde bu özellik yoktur.\n\nVideolar\nUygulama bir videoda nerede kaldığını hatırlar. Bu bilgi cihazında kalır.\n\nKasa\nKasadaki dosyalar telefonunda şifrelenir. Onları açamayız ve PIN\'ini sıfırlayamayız. Parmak izini Android denetler, uygulama görmez.\n\nAPK dosyaları\nBir APK dosyasına dokunduğunda uygulama sürüm bilgilerini cihazında okur. Kur seçeneğine dokunduğunda Android\'in kurulum ekranı açılır. Yedekten ve güncellemeden kurarken de son onayı Android sorar. Kendiliğinden hiçbir şey kurmaz.\n\nPaylaşma\nBir dosyayı paylaştığında veya başka uygulamayla açtığında dosya o uygulamaya geçer ve onun politikası geçerli olur.\n\nVerilerini silmek\nUygulamayı kaldırınca ayarlar, sunucu listesi ve kasadaki her şey silinir. Önce dosyalarını kasadan çıkar.\n\nİletişim\nhttps://github.com/SamulVanunu/armageddon-yonetici/issues</string>
     <string name="licenses_text">Kotlin, kotlinx.coroutines (JetBrains) – Apache 2.0\nAndroidX, Jetpack Compose, Material Icons, Media3 (Google) – Apache 2.0\nCoil (Coil Contributors) – Apache 2.0\nOkio, OkHttp (Square) – Apache 2.0\nApache Commons Net – Apache 2.0\nGuava (Google) – Apache 2.0\nZip4j (Srikanth Reddy Lingala) – Apache 2.0\nApache Commons Compress, Commons IO, Commons Lang, Commons Codec – Apache 2.0\nlibarchive-android (Hai Zhang) – Apache 2.0\nlibarchive (Tim Kientzle) – BSD 2-Clause\nMbed TLS – Apache 2.0\nLZ4, Zstandard – BSD\nXZ for Java (Tukaani) – 0BSD\nBouncy Castle – MIT\nSLF4J (QOS.ch) – MIT\njcifs-ng (AgNO3) – LGPL 2.1\nGoogle Play hizmetleri – Android Software Development Kit License\n\nApache 2.0: https://www.apache.org/licenses/LICENSE-2.0\nLGPL 2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html\njcifs-ng: https://github.com/AgNO3/jcifs-ng</string>
     <plurals name="files_n">
         <item quantity="one">%d dosya</item>
@@ -389,7 +389,7 @@
     <string name="usage_access_sub">Her uygulamanın kapladığı yeri göstermek için</string>
     <string name="no_apps">Uygulama yok</string>
     <string name="search_apps">Uygulama ara</string>
-    <string name="network_short">Bulut ve ağ</string>
+    <string name="network_short">Ağ</string>
     <string name="drive_mine">Drive\'ım</string>
     <string name="drive_shared">Benimle paylaşılanlar</string>
     <string name="drive_drives">Ortak Drive\'lar</string>
@@ -428,10 +428,10 @@
     <string name="drop_note">İki cihaz da aynı Wi-Fi\'da olmalı. Gelen dosyalar “%1$s” içine kaydedilir. Bu ekrandan çıkınca bağlantı kapanır. Veri şifrelenmeden gider; ortak Wi-Fi\'da özel dosya için kullanma.</string>
     <string name="drop_opening">Açılıyor…</string>
     <string name="drop_stay">Bu ekran kapanana kadar sorma</string>
-    <string name="network">Bulut ve ağ</string>
-    <string name="network_sub">Bulut hesapları, bilgisayar, NAS, FTP</string>
-    <string name="no_servers">Henüz hesap yok</string>
-    <string name="no_servers_sub">Bulut hesabını, bilgisayarındaki paylaşılan klasörü ya da FTP sunucunu ekle.</string>
+    <string name="network">Ağ sunucuları</string>
+    <string name="network_sub">Bilgisayar, NAS, SMB, FTP ve FTPS</string>
+    <string name="no_servers">Henüz sunucu yok</string>
+    <string name="no_servers_sub">Bilgisayarındaki paylaşılan klasörü, NAS veya FTP sunucunu ekle.</string>
     <string name="err_tls">Güvenli bağlantı kurulamadı. Sunucuda https yoksa adresin başına http:// yaz.</string>
     <string name="add_account">Hesap ekle</string>
     <string name="add_pc">Bilgisayar, NAS ya da FTP</string>
@@ -536,7 +536,7 @@
     <string name="install_text">Son onayı Android soracak. Uygulamanın içindeki veriler yedekte yoktur.</string>
     <string name="install_done">Uygulama kuruldu</string>
     <string name="install_failed">Android bu uygulamayı kurmadı</string>
-    <string name="install_conflict">Kurulu sürüm farklı imzalı ya da daha yeni. Önce onu kaldır.</string>
+    <string name="install_conflict">Kurulum çakışması. Paketin sürümünü ve imzasını kontrol et.</string>
     <string name="install_incompatible">Bu uygulama bu cihazla uyumlu değil</string>
     <string name="install_unreadable">Bu dosyanın içinde kurulacak uygulama yok</string>
     <string name="updates">Yeni sürümler</string>
@@ -549,7 +549,7 @@
     <string name="update_check">Güncellemeyi denetle</string>
     <string name="update_none">En yeni sürümü kullanıyorsun</string>
     <string name="update_not_ours">İndirilen dosya bu uygulamanın imzasını taşımıyor, kurulmadı</string>
-    <string name="later">Sonra</string>
+    <string name="later">Sağa taşı</string>
     <plurals name="drive_delete_text">
         <item quantity="one">%d öğe Drive\'ın çöp kutusuna gidecek. 30 gün içinde Drive\'dan geri alabilirsin.</item>
         <item quantity="other">%d öğe Drive\'ın çöp kutusuna gidecek. 30 gün içinde Drive\'dan geri alabilirsin.</item>

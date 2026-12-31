@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -87,6 +88,64 @@ class ScreensTest {
     private fun item(n: String, s: Long, d: Int = 0) = FileItem("/x/$n", n, false, s, now - d * 86_400_000L)
 
     private fun home(dark: Boolean) = show(dark) { Column { Box(Modifier.weight(1f)) { HomeContent(vols, listOf(item("wallpaper.jpg", 2_400_000), item("video.mp4", 96_000_000), item("belge.pdf", 1_200_000, 2)), {}, {}, {}, {}, {}, {}, {}) }; NavBar(Tab.HOME) {} } }
+    @Test fun sameFolderCopyOptions() {
+        val f = put("aynı.txt")
+        val d = Dialog.Conflicts(listOf(f), root, false, FileOps.inspect(listOf(f), root))
+        var selected: Resolution? = null
+        show { ConflictBox(d, {}) { selected = it[f] } }
+        rule.onNodeWithText("Üzerine yaz").assertDoesNotExist()
+        rule.onNodeWithText("İkisini de tut").performClick()
+        rule.runOnIdle { assertEquals(Conflict.KEEP_BOTH, selected?.action) }
+    }
+
+    @Test fun apkVersionsBeforeInstall() {
+        val f = put("Download/new.apk")
+        val id = "com.example.viewer"
+        fun pkg(code: Int) = android.content.pm.PackageInfo().apply {
+            packageName = id
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = id
+                nonLocalizedLabel = "Video Player"
+            }
+            versionName = "1.$code"
+            longVersionCode = code.toLong()
+        }
+        val pm = org.robolectric.Shadows.shadowOf(app.packageManager)
+        pm.installPackage(pkg(7))
+        pm.setPackageArchiveInfo(f.path, pkg(9))
+        val item = FileItem.from(f)
+        assertTrue(vm.view(item, listOf(item)))
+        assertEquals(Dialog.Install(f), vm.dialog)
+        show { InstallBox(vm, f) {} }
+        see("Daha yeni sürüm")
+        rule.onNodeWithText("1.7 (7)").assertExists()
+        rule.onNodeWithText("1.9 (9)").assertExists()
+        shot("10_apk_surumu")
+    }
+
+    @Test fun localServersOnly() {
+        val saved = Server(name = "Drive account", protocol = Protocol.GDRIVE, host = "", port = 443, path = "/", user = "unused", password = "")
+        app.servers.save(saved)
+        show { NetworkScreen(vm) }
+        rule.onNodeWithText(saved.name).assertDoesNotExist()
+        assertNotNull(app.servers.get(saved.id))
+        rule.onNodeWithText("Sunucu ekle").assertExists()
+        rule.onNodeWithText("Google Drive").assertDoesNotExist()
+        assertEquals(listOf(Protocol.SMB, Protocol.FTP, Protocol.FTPS), serverProtocols)
+    }
+
+    @Test fun editHome() {
+        show { HomeEditor(vm) {} }
+        shot("01_duzenle")
+        rule.onNodeWithText("Son dosyaları göster").performScrollTo().performClick()
+        rule.onNodeWithText("Kaydet").performClick()
+        rule.runOnIdle {
+            assertFalse(vm.prefs.value.showRecents)
+            assertTrue(vm.prefs.value.showVideos)
+            assertTrue(vm.prefs.value.homeOrder.isNotEmpty())
+        }
+    }
+
     @Test fun homeDark() { home(true); shot("01_ana") }
     @Test fun homeLight() { home(false); shot("01_ana_acik") }
     @Test @Config(fontScale = 1.5f, qualifiers = "tr-w360dp-h740dp-xhdpi") fun homeBigText() { home(true); shot("01_ana_buyuk_yazi") }
@@ -101,6 +160,43 @@ class ScreensTest {
 
     /** Gerçek uygulamayı açıp dokunarak gezer. */
     private fun start() { vm.onStart(); until { vm.volumes.isNotEmpty() }; rule.setContent { val s = vm.prefs.state; ArmageddonTheme(isDark(s.value.theme)) { Root(vm, {}, {}) } }; rule.waitForIdle() }
+
+    @Test fun partiallyVisibleFolderKeepsFilesAndOffersSavedGrants() {
+        val path = File(root, "Android/data")
+        File(path, "com.example.visible").mkdirs()
+        val tree = android.provider.DocumentsContract.buildTreeDocumentUri(
+            FolderGrants.AUTHORITY, "primary:Android/data/com.example.allowed")
+        FolderGrants.rememberRead(app.contentResolver, tree, "primary", "Android/data")
+        start()
+        rule.runOnIdle { vm.openFolder(path.path) }
+        until { rule.onAllNodesWithText("com.example.visible").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Klasör erişimi").performClick()
+        until { rule.onAllNodesWithText("Android/data/com.example.allowed").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Klasör seç").assertExists()
+        shot("32_klasor_erisimi")
+        rule.onNodeWithContentDescription(app.getString(R.string.back)).performClick()
+        rule.onNodeWithText("com.example.visible").assertExists()
+    }
+
+    @Test fun emptyObbOffersSystemAccessInsteadOfAnEmptyList() {
+        val folder = File(root, "Android/obb").apply { mkdirs() }
+        start()
+        rule.runOnIdle { vm.openFolder(folder.path) }
+        until { rule.onAllNodesWithText("Klasör seç").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Android/obb").assertExists()
+        rule.onNodeWithText(app.getString(R.string.restricted_open)).assertExists()
+        rule.onNodeWithText(app.getString(R.string.empty_folder)).assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = TVQ) fun restrictedFolderOnTv() {
+        show { androidx.compose.runtime.CompositionLocalProvider(LocalTv provides true) {
+            RestrictedFolder(vm, "Android/obb", "primary") {}
+        } }
+        see("Klasör seç")
+        rule.onNodeWithText("Android/obb").assertExists()
+        rule.onNodeWithText(app.getString(R.string.restricted_open)).assertExists()
+        shot("32_klasor_erisimi_tv")
+    }
 
     @Test fun browseSelectTrashUndo() {
         start()
@@ -239,7 +335,7 @@ class ScreensTest {
 
     @Test fun aboutThanks() { show { AboutScreen(vm) }; shot("77_tesekkur"); rule.onNodeWithText("Fikirleriyle katkıda bulunanlar").assertExists(); rule.onNodeWithText("@umutavcilar").assertExists() }
     /** Sürüm notu uygulamadaki güncelleme penceresinde iki dilde de okunabilmeli. */
-    @Test fun notesOfThisVersion() { val f = File("../surumler/${BuildConfig.VERSION_NAME}.md"); if (!f.exists()) return; val r = com.armageddon.yonetici.data.Release("x", "", 0, "", f.readText()); assertTrue(r.notes(true).size >= 4); assertEquals(r.notes(true).size, r.notes(false).size); assertTrue(r.notes(true).any { "Silerken sor" in it }) }
+    @Test fun notesOfThisVersion() { val f = File("../surumler/${BuildConfig.VERSION_NAME}.md"); if (!f.exists()) return; val r = com.armageddon.yonetici.data.Release("x", "", 0, "", f.readText()); assertTrue(r.notes(true).size >= 4); assertEquals(r.notes(true).size, r.notes(false).size); assertTrue(r.notes(true).any { "APK kurulum ekranı" in it }); assertTrue(r.notes(false).any { "incoming APK" in it }) }
 
     // --- Tarayıcıdan al ---
     private val dropJob get() = com.armageddon.yonetici.ops.Job(9, true, "iPhone", 2, 640_000_000, com.armageddon.yonetici.ops.Step.RUNNING, "IMG_0412.MOV", 1, 320_000_000, 24_500_000)
@@ -291,7 +387,7 @@ class ScreensTest {
         // İki hesabın istekleri anahtarına göre kendi sunucusuna gider.
         val front = okhttp3.mockwebserver.MockWebServer(); front.dispatcher = object : okhttp3.mockwebserver.Dispatcher() { override fun dispatch(r: okhttp3.mockwebserver.RecordedRequest): okhttp3.mockwebserver.MockResponse = fakes.values.first { "Bearer " + it.token == r.getHeader("Authorization") }.dispatch(r) }; front.start()
         fakes.values.forEachIndexed { i, f -> f.token = "hesap$i"; f.base = front.url("/") }
-        val c = com.armageddon.yonetici.data.Clouds(app, app.servers, com.armageddon.yonetici.data.Clouds.Ids(true, drive = front.url("/").toString().trimEnd('/')) { fakes[it]!!.token })
+        val c = com.armageddon.yonetici.data.Clouds(app, app.servers, com.armageddon.yonetici.data.Clouds.Ids(true, drive = front.url("/").toString().trimEnd('/')) { fakes[it]!!.token }, accountsEnabled = true)
         App::class.java.getDeclaredField("clouds\$delegate").apply { isAccessible = true }.set(app, lazyOf(c)); names.forEach { c.add(com.armageddon.yonetici.data.Protocol.GDRIVE, it, "") }
         try { go(fakes) } finally { app.servers.list().forEach(app.servers::remove); front.shutdown(); webs.values.forEach { it.shutdown() } }
     }
@@ -373,6 +469,7 @@ class ScreensTest {
         val v = listOf(Volume(VolumeType.INTERNAL, "", "/i", 16_000_000_000, 4_600_000_000), Volume(VolumeType.USB, "", "/u", 64_000_000_000, 22_000_000_000))
         tv { TvFrame(vm) { TvHomeContent(v, w, emptyList(), {}, {}, {}, {}) } }
         until { focused("Dahili Hafıza") }
+        key(androidx.compose.ui.input.key.Key.DirectionDown); assertTrue(tvDefaults.any { focused(app.loc.getString(it.label)) })
         key(androidx.compose.ui.input.key.Key.DirectionDown); assertTrue(focused("Tekne turu.mp4")); shot("30_tv_ana")
         key(androidx.compose.ui.input.key.Key.DirectionRight); assertTrue(focused("Doğum günü.mkv"))
         key(androidx.compose.ui.input.key.Key.DirectionLeft, 2); assertTrue(focused("Ana Sayfa"))

@@ -238,6 +238,11 @@ private fun AppSheet(vm: Vm, app: AppInfo, usage: Boolean, onClose: () -> Unit) 
     val c = LocalContext.current
     val fail = stringResource(R.string.no_setting_screen)
     val noApp = stringResource(R.string.no_app)
+    var details by remember(app.pkg) { mutableStateOf(false) }
+    if (details) {
+        PackageDetails(app.pkg) { details = false }
+        return
+    }
     val usedText = if (usage && Build.VERSION.SDK_INT >= 26) {
         val s by produceState(-1L, app.pkg) { value = withContext(Dispatchers.IO) { Apps.installedSize(c, app.pkg) } }
         if (s >= 0) size(s) else null
@@ -251,6 +256,7 @@ private fun AppSheet(vm: Vm, app: AppInfo, usage: Boolean, onClose: () -> Unit) 
             }
         }
         if (app.launchable) AppAction(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.app_open)) { onClose(); if (!launchApp(c, app.pkg)) vm.ops.say(noApp) }
+        AppAction(Icons.Outlined.Info, stringResource(R.string.details), app.pkg) { details = true }
         AppAction(Icons.Outlined.Info, stringResource(R.string.app_info), stringResource(R.string.app_info_sub)) { onClose(); if (!appSettings(c, app.pkg)) vm.ops.say(fail) }
         AppAction(Icons.Outlined.Archive, stringResource(R.string.backup_one), if (app.splits.isEmpty()) null else stringResource(R.string.backup_split)) { onClose(); vm.backup(listOf(app)) }
         AppAction(Icons.Outlined.Share, stringResource(R.string.apk_share)) { onClose(); vm.shareApk(app) }

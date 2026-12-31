@@ -2,47 +2,134 @@ package com.armageddon.yonetici.ui
 
 import android.content.Intent
 import android.provider.DocumentsContract
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.armageddon.yonetici.R
+import com.armageddon.yonetici.data.FolderGrants
+import com.armageddon.yonetici.data.FolderGrants.Entry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Delegates browsing to the system. No tree grant, privileged process or wireless debugging. */
+/** Never translate a document grant into a raw file path. Only read through the provider. */
 @Composable
-internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String) {
+internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: () -> Unit) {
     val context = LocalContext.current
+    val cr = context.contentResolver
     val picker = rememberDocPicker(vm)
-    var unavailable by remember(relative, volumeId) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TopBar(relative, { vm.back() })
-        Text(stringResource(R.string.restricted_notice), color = ak.text)
-        OutlinedButton(onClick = {
-            val uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "$volumeId:$relative")
-            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
-            unavailable = listOf("com.google.android.documentsui", "com.android.documentsui").none { pkg ->
-                try {
-                    context.startActivity(Intent(view).setPackage(pkg))
-                    true
-                } catch (_: android.content.ActivityNotFoundException) {
-                    false
-                } catch (_: SecurityException) {
-                    false
+    val scope = rememberCoroutineScope()
+    val prefs by vm.prefs.state.collectAsState()
+    var stack by remember { mutableStateOf(emptyList<Entry>()) }
+    val current = stack.lastOrNull()
+    var refresh by remember { mutableIntStateOf(0) }
+    var message by remember { mutableIntStateOf(0) }
+    var pending by remember { mutableStateOf<Entry?>(null) }
+    val back: () -> Unit = { if (stack.isEmpty()) exit() else stack = stack.dropLast(1) }
+    BackHandler(onBack = back)
+
+    val select = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) scope.launch {
+            val folder = withContext(Dispatchers.IO) {
+                runCatching { FolderGrants.rememberRead(cr, tree, volumeId, relative) }.getOrNull()
+            }
+            if (folder == null) message = R.string.restricted_wrong_folder
+            else {
+                message = 0
+                stack = listOf(folder)
+                refresh++
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        TopBar(current?.name ?: relative, back)
+        key(current, refresh, prefs.showHidden) {
+            var rows by remember { mutableStateOf<List<Entry>?>(null) }
+            var failed by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        if (current == null) FolderGrants.saved(cr, volumeId, relative)
+                        else FolderGrants.children(cr, current, prefs.showHidden)
+                    }
+                }
+                failed = result.isFailure
+                rows = result.getOrDefault(emptyList())
+            }
+            LazyColumn(Modifier.fillMaxSize().navigationBarsPadding(), contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (current == null) item { Text(stringResource(R.string.restricted_notice), color = ak.text) }
+                when {
+                    rows == null -> item { CircularProgressIndicator() }
+                    failed -> item { Text(stringResource(R.string.restricted_expired), color = ak.text) }
+                    current != null && rows.isNullOrEmpty() -> item {
+                        Text(stringResource(R.string.restricted_empty), color = ak.dim)
+                    }
+                    current == null && !rows.isNullOrEmpty() -> item {
+                        Text(stringResource(R.string.restricted_saved), color = ak.dim)
+                    }
+                }
+                items(rows.orEmpty(), key = { it.uri.toString() }) { entry ->
+                    OutlinedButton(onClick = {
+                        if (entry.directory) stack = stack + entry else pending = entry
+                    }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).tvRing()) {
+                        Icon(if (entry.directory) Icons.Outlined.FolderOpen else Icons.Outlined.ContentCopy,
+                            if (entry.directory) null else stringResource(R.string.copy), tint = ak.blueText)
+                        Spacer(Modifier.width(12.dp))
+                        Text(entry.name, Modifier.weight(1f), color = ak.text)
+                    }
+                }
+                if (current == null) {
+                    item {
+                        MainBtn(stringResource(R.string.restricted_select), {
+                            message = 0
+                            runCatching { select.launch(null) }.onFailure { message = R.string.restricted_missing }
+                        })
+                    }
+                    if (message != 0) item { Text(stringResource(message, relative), color = ak.text) }
+                    item {
+                        OutlinedButton(onClick = {
+                            val uri = DocumentsContract.buildDocumentUri(FolderGrants.AUTHORITY, "$volumeId:$relative")
+                            val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, DocumentsContract.Document.MIME_TYPE_DIR)
+                            val opened = listOf("com.google.android.documentsui", "com.android.documentsui").any { pkg ->
+                                runCatching { context.startActivity(Intent(view).setPackage(pkg)) }.isSuccess
+                            }
+                            message = if (opened) 0 else R.string.restricted_missing
+                        }, modifier = Modifier.tvRing()) { Text(stringResource(R.string.restricted_open)) }
+                    }
+                    if (picker != null) item {
+                        OutlinedButton(onClick = picker.get, modifier = Modifier.tvRing()) {
+                            Text(stringResource(R.string.restricted_import))
+                        }
+                    }
+                    item { Text(stringResource(R.string.restricted_usb), color = ak.dim) }
+                }
+                item {
+                    TextBtn(stringResource(R.string.refresh), {
+                        message = 0
+                        refresh++
+                        if (current == null) vm.ops.version.value++
+                    })
                 }
             }
-        }) { Text(stringResource(R.string.restricted_open)) }
-        if (picker != null) {
-            OutlinedButton(onClick = picker.get) { Text(stringResource(R.string.restricted_import)) }
         }
-        if (unavailable) Text(stringResource(R.string.restricted_missing), color = ak.text)
-        Text(stringResource(R.string.restricted_usb), color = ak.dim)
-        OutlinedButton(onClick = { vm.ops.version.value++ }) { Text(stringResource(R.string.refresh)) }
+    }
+    pending?.let { file ->
+        Box2(stringResource(R.string.restricted_copy), { pending = null }, {
+            MainBtn(stringResource(R.string.copy), { pending = null; vm.fetchPicked(listOf(file.uri)) })
+        }) { Text(file.name) }
     }
 }

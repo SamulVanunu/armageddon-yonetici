@@ -28,7 +28,7 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Password
@@ -94,6 +94,7 @@ fun SettingsScreen(vm: Vm) {
     val close = { pick = "" }
     var checking by remember { mutableStateOf(false) }; val scope = androidx.compose.runtime.rememberCoroutineScope(); val latest = stringResource(R.string.update_none); val forget = stringResource(R.string.near_forget_text)
     when (pick) {
+        "custom" -> HomeEditor(vm, close)
         "theme" -> Choice(stringResource(R.string.theme), themes, s.theme, close) { t -> vm.prefs.update { it.copy(theme = t) } }
         "lang" -> Choice(stringResource(R.string.language), langs, lang, close) { AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(it)) }
         "tv" -> Choice(stringResource(R.string.tv_view), tvs, s.tv, close) { v -> vm.prefs.update { it.copy(tv = v) }; Bio.activity(c)?.recreate() }
@@ -105,6 +106,7 @@ fun SettingsScreen(vm: Vm) {
         item { TopBar(stringResource(R.string.tab_settings), null) }
         item {
             Group(stringResource(R.string.appearance)) {
+                SettingRow(Icons.AutoMirrored.Outlined.ViewList, stringResource(R.string.custom_home), onClick = { pick = "custom" })
                 SettingRow(Icons.Outlined.DarkMode, stringResource(R.string.theme), themes.first { it.first == s.theme }.second, onClick = { pick = "theme" })
                 SettingRow(Icons.Outlined.Language, stringResource(R.string.language), langs.firstOrNull { it.first == lang }?.second ?: langs[0].second, onClick = { pick = "lang" })
                 SettingRow(Icons.Outlined.Tv, stringResource(R.string.tv_view), tvs.first { it.first == s.tv }.second, onClick = { pick = "tv" })
@@ -144,7 +146,7 @@ fun SettingsScreen(vm: Vm) {
                 }
             }
             Group(stringResource(R.string.other)) {
-                SettingRow(Icons.Outlined.Cloud, stringResource(R.string.network), sub = stringResource(R.string.network_sub), onClick = { vm.open(Screen.Network) })
+                SettingRow(Icons.Outlined.Dns, stringResource(R.string.network), sub = stringResource(R.string.network_sub), onClick = { vm.open(Screen.Network) })
                 if (vm.app.updater.allowed) {
                     SettingRow(Icons.Outlined.Notifications, stringResource(R.string.update_auto), sub = stringResource(R.string.update_auto_sub), onClick = { vm.prefs.update { it.copy(updates = !it.updates) }; vm.app.updater.schedule() }) { Toggle(s.updates) }
                     SettingRow(Icons.Outlined.SystemUpdate, stringResource(R.string.update_check), if (checking) "…" else "v" + BuildConfig.VERSION_NAME, onClick = { if (!checking) { checking = true; scope.launch { runCatching { withContext(Dispatchers.IO) { vm.app.updater.check() } }.onSuccess { if (it == null) vm.ops.say(latest) else vm.updateOpen = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; checking = false } } })

@@ -33,7 +33,7 @@ import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
@@ -75,25 +75,25 @@ import com.armageddon.yonetici.data.VolumeType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class Shortcut(val label: Int, val icon: ImageVector, val tint: Color, val go: (Vm) -> Unit)
+class Shortcut(val id: String, val label: Int, val icon: ImageVector, val tint: Color, val go: (Vm) -> Unit)
 
 val quick = listOf(
-    Shortcut(R.string.images, Icons.Rounded.Image, Color(0xFF4B53FF)) { it.open(Screen.Files(Category.IMAGES)) },
-    Shortcut(R.string.videos, Icons.Rounded.VideoLibrary, Color(0xFF9A4DFF)) { it.open(Screen.Files(Category.VIDEOS)) },
-    Shortcut(R.string.music, Icons.Rounded.MusicNote, Color(0xFF16A9E8)) { it.open(Screen.Files(Category.AUDIO)) },
-    Shortcut(R.string.documents, Icons.Rounded.Description, Color(0xFF3692FF)) { it.open(Screen.Files(Category.DOCS)) },
-    Shortcut(R.string.downloads, Icons.Rounded.Download, Color(0xFF2C95FF)) { it.openFolder(it.internalRoot + "/Download") },
-    Shortcut(R.string.zip, Icons.Rounded.FolderZip, Color(0xFF3C83FF)) { it.open(Screen.Files(Category.ZIP)) },
+    Shortcut("images", R.string.images, Icons.Rounded.Image, Color(0xFF4B53FF)) { it.open(Screen.Files(Category.IMAGES)) },
+    Shortcut("videos", R.string.videos, Icons.Rounded.VideoLibrary, Color(0xFF9A4DFF)) { it.open(Screen.Files(Category.VIDEOS)) },
+    Shortcut("music", R.string.music, Icons.Rounded.MusicNote, Color(0xFF16A9E8)) { it.open(Screen.Files(Category.AUDIO)) },
+    Shortcut("documents", R.string.documents, Icons.Rounded.Description, Color(0xFF3692FF)) { it.open(Screen.Files(Category.DOCS)) },
+    Shortcut("downloads", R.string.downloads, Icons.Rounded.Download, Color(0xFF2C95FF)) { it.openFolder(it.internalRoot + "/Download") },
+    Shortcut("zip", R.string.zip, Icons.Rounded.FolderZip, Color(0xFF3C83FF)) { it.open(Screen.Files(Category.ZIP)) },
 )
 val allShortcuts = quick + listOf(
-    Shortcut(R.string.apps, Icons.Rounded.Apps, Color(0xFF2FB56C)) { it.open(Screen.Apps) },
-    Shortcut(R.string.near_short, Icons.Rounded.Sensors, Color(0xFF3F9CFF)) { it.outgoing = emptyList(); it.open(Screen.Nearby) },
-    Shortcut(R.string.apks, Icons.Rounded.Android, Color(0xFF4B8DF0)) { it.open(Screen.Files(Category.APK)) },
-    Shortcut(R.string.recent, Icons.Rounded.History, Color(0xFF3692FF)) { it.open(Screen.Files(Category.RECENT)) },
-    Shortcut(R.string.favorites, Icons.Rounded.Star, Color(0xFFF2A73B)) { it.open(Screen.Favorites) },
-    Shortcut(R.string.large_files, Icons.Rounded.DataUsage, Color(0xFFF2703B)) { it.open(Screen.Files(Category.LARGE)) },
-    Shortcut(R.string.network, Icons.Rounded.Cloud, Color(0xFF16A9E8)) { it.open(Screen.Network) },
-    Shortcut(R.string.trash, Icons.Rounded.Delete, Color(0xFF7D8BA6)) { it.open(Screen.TrashBin) },
+    Shortcut("apps", R.string.apps, Icons.Rounded.Apps, Color(0xFF2FB56C)) { it.open(Screen.Apps) },
+    Shortcut("near_short", R.string.near_short, Icons.Rounded.Sensors, Color(0xFF3F9CFF)) { it.outgoing = emptyList(); it.open(Screen.Nearby) },
+    Shortcut("apks", R.string.apks, Icons.Rounded.Android, Color(0xFF4B8DF0)) { it.open(Screen.Files(Category.APK)) },
+    Shortcut("recent", R.string.recent, Icons.Rounded.History, Color(0xFF3692FF)) { it.open(Screen.Files(Category.RECENT)) },
+    Shortcut("favorites", R.string.favorites, Icons.Rounded.Star, Color(0xFFF2A73B)) { it.open(Screen.Favorites) },
+    Shortcut("large_files", R.string.large_files, Icons.Rounded.DataUsage, Color(0xFFF2703B)) { it.open(Screen.Files(Category.LARGE)) },
+    Shortcut("network", R.string.network, Icons.Rounded.Dns, Color(0xFF16A9E8)) { it.open(Screen.Network) },
+    Shortcut("trash", R.string.trash, Icons.Rounded.Delete, Color(0xFF7D8BA6)) { it.open(Screen.TrashBin) },
 )
 
 @Composable
@@ -125,12 +125,16 @@ fun volumeName(v: Volume) = when (v.type) { VolumeType.INTERNAL -> stringResourc
 @Composable
 fun HomeScreen(vm: Vm) {
     val version by vm.ops.version.collectAsState()
-    val recent by produceState(emptyList<FileItem>(), version) { value = withContext(Dispatchers.IO) { vm.app.media.query(Category.RECENT, 6) } }
+    val settings by vm.prefs.state.collectAsState()
+    val recent by produceState(emptyList<FileItem>(), version, settings.showRecents) {
+        value = if (settings.showRecents) withContext(Dispatchers.IO) { vm.app.media.query(Category.RECENT, 6) } else emptyList()
+    }
     val menu = LocalFileMenu.current
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.watchVolumes() }
     Pull(vm.measuring, { vm.refreshStorage() }) { HomeContent(
         vm.volumes, recent, { vm.openFolder(it.root) }, { it.go(vm) }, { vm.open(Screen.Search) }, { vm.open(it) },
         { vm.open(Screen.Files(Category.RECENT)) }, { menu.open(it, recent) }, { menu.more(it) }, vm.measuring, { vm.refreshStorage() },
+        homeItems(settings.homeOrder, false), settings.showRecents,
     ) {
         Column { val m = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp); UpdateCard(vm, m); TrashCard(vm, m) }
     } }
@@ -139,7 +143,7 @@ fun HomeScreen(vm: Vm) {
 @Composable
 fun HomeContent(
     volumes: List<Volume>, recent: List<FileItem>, onVolume: (Volume) -> Unit, onShortcut: (Shortcut) -> Unit, onSearch: () -> Unit, onScreen: (Screen) -> Unit,
-    onAllRecent: () -> Unit, onFile: (FileItem) -> Unit, onMore: (FileItem) -> Unit, busy: Boolean = false, onRefresh: () -> Unit = {}, notice: @Composable () -> Unit = {},
+    onAllRecent: () -> Unit, onFile: (FileItem) -> Unit, onMore: (FileItem) -> Unit, busy: Boolean = false, onRefresh: () -> Unit = {}, shortcuts: List<Shortcut> = quick, showRecents: Boolean = true, notice: @Composable () -> Unit = {},
 ) {
     var menu by remember { mutableStateOf(false) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -203,7 +207,8 @@ fun HomeContent(
             }
         }
         item { notice(); Spacer(Modifier.height(10.dp)); SectionTitle(stringResource(R.string.quick_access)) }
-        items(quick.chunked(3)) { ShortcutRow(it, onShortcut) }
+        items(shortcuts.chunked(3)) { ShortcutRow(it, onShortcut) }
+        if (!showRecents) return@LazyColumn
         item { Spacer(Modifier.height(6.dp)); SectionTitle(stringResource(R.string.recent_files), if (recent.isEmpty()) null else stringResource(R.string.all), onAllRecent) }
         if (recent.isEmpty()) item { Text(stringResource(R.string.no_recent), Modifier.padding(horizontal = 20.dp), color = ak.dim, fontSize = 15.sp) }
         items(recent, key = { it.path }) { f -> FileRow(f, false, false, { onFile(f) }, { onMore(f) }, { onMore(f) }) }

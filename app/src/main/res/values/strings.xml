@@ -311,7 +311,7 @@
     <string name="limited_note">Limited access: only photos, videos and music are shown</string>
     <string name="perm_tv_missing">Some TVs don\'t show this setting. You can also look under Settings, Apps, Special app access. If it isn\'t there, continue with media files only.</string>
     <string name="perm_media_only">Only photos, videos and music</string>
-    <string name="privacy_text">Armageddon Manager is a file manager. Last updated: 27 December 2026.\n\nWhat we collect\nNothing. The app has no ads, no analytics and no account. We don\'t receive your files, their names or anything about how you use the app.\n\nFile access\nThe app uses Android\'s “All files access” only to show, search, copy, move, compress, encrypt and delete files when you ask it to. Everything happens on your phone.\n\nCloud and network\nThe app connects only to the cloud accounts and servers you add. Files travel directly between your phone and that service; they never pass through us and we can\'t see them. Passwords and sign-in keys are stored encrypted on your phone and are deleted when you remove the account. If you add a Google Drive account, the app asks for full Drive access so it can show your Drive files and carry out the uploads, downloads, moves, copies, renames and deletions you ask for. Your Drive files and information travel only between your device and Google. They are never sent to us or anyone else, sold, or used for advertising or AI training. Only files you download or open are stored on your device, and the temporary copy made for opening a file is deleted when you leave the screen. You can remove the permission at any time at myaccount.google.com/connections. Its use of information received from Google APIs follows the Google API Services User Data Policy, including the Limited Use requirements. Google sign-in runs through Google Play services on your device. While “Nearby sharing” is open, the app announces your device name and model to devices on the same Wi-Fi and sends the files you choose straight to the device you pick. The transfer is encrypted and doesn\'t pass through any server. When you share with a QR code or use “Receive from a browser”, data travels unencrypted, still only on the same network.\n\nChecking for new versions\nIf turned on, the app asks GitHub once a day for the latest version number. GitHub sees your IP address, as any website does. You can turn this off in Settings. The version installed from Google Play doesn\'t have this feature.\n\nVideos\nThe app remembers where you stopped a video. This stays on your device.\n\nVault\nFiles in the vault are encrypted on your phone. We can\'t open them and can\'t reset your PIN. Fingerprints are checked by Android; the app never sees them.\n\nInstalling APK files\nWhen you tap an APK file, the app passes it to Android\'s own installer. Backups and updates also need Android\'s final confirmation. It never installs anything by itself.\n\nSharing\nWhen you share a file or open it with another app, that app receives the file and its own policy applies.\n\nDeleting your data\nUninstalling the app removes its settings, its server list and everything in the vault. Take files out of the vault first.\n\nContact\nhttps://github.com/SamulVanunu/armageddon-yonetici/issues</string>
+    <string name="privacy_text">Armageddon Manager is a file manager. Last updated: 31 December 2026.\n\nWhat we collect\nNothing. The app has no ads, no analytics and no account. We don\'t receive your files, their names or anything about how you use the app.\n\nFile access\nThe app uses Android\'s “All files access” only to show, search, copy, move, compress, encrypt and delete files when you ask it to. Everything happens on your phone.\n\nNetwork connections\nCloud connections are disabled in this version. Previously saved credentials remain encrypted on this device. Connections to your network servers are direct. While “Nearby sharing” is open, the app announces your device name and model to devices on the same Wi-Fi and sends the files you choose straight to the device you pick. The transfer is encrypted and doesn\'t pass through any server. When you share with a QR code or use “Receive from a browser”, data travels unencrypted, still only on the same network.\n\nChecking for new versions\nIf turned on, the app asks GitHub once a day for the latest version number. GitHub sees your IP address, as any website does. You can turn this off in Settings. The version installed from Google Play doesn\'t have this feature.\n\nVideos\nThe app remembers where you stopped a video. This stays on your device.\n\nVault\nFiles in the vault are encrypted on your phone. We can\'t open them and can\'t reset your PIN. Fingerprints are checked by Android; the app never sees them.\n\nInstalling APK files\nThe app reads the APK version on your device. When you tap Install, the app opens the Android installer. Backups and updates also need Android\'s final confirmation. It never installs anything by itself.\n\nSharing\nWhen you share a file or open it with another app, that app receives the file and its own policy applies.\n\nDeleting your data\nUninstalling the app removes its settings, its server list and everything in the vault. Take files out of the vault first.\n\nContact\nhttps://github.com/SamulVanunu/armageddon-yonetici/issues</string>
     <string name="licenses_text">Kotlin, kotlinx.coroutines (JetBrains) – Apache 2.0\nAndroidX, Jetpack Compose, Material Icons, Media3 (Google) – Apache 2.0\nCoil (Coil Contributors) – Apache 2.0\nOkio, OkHttp (Square) – Apache 2.0\nApache Commons Net – Apache 2.0\nGuava (Google) – Apache 2.0\nZip4j (Srikanth Reddy Lingala) – Apache 2.0\nApache Commons Compress, Commons IO, Commons Lang, Commons Codec – Apache 2.0\nlibarchive-android (Hai Zhang) – Apache 2.0\nlibarchive (Tim Kientzle) – BSD 2-Clause\nMbed TLS – Apache 2.0\nLZ4, Zstandard – BSD\nXZ for Java (Tukaani) – 0BSD\nBouncy Castle – MIT\nSLF4J (QOS.ch) – MIT\njcifs-ng (AgNO3) – LGPL 2.1\nGoogle Play services – Android Software Development Kit License\n\nApache 2.0: https://www.apache.org/licenses/LICENSE-2.0\nLGPL 2.1: https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html\njcifs-ng: https://github.com/AgNO3/jcifs-ng</string>
     <plurals name="files_n">
         <item quantity="one">%d file</item>
@@ -389,7 +389,7 @@
     <string name="usage_access_sub">To show how much space each app uses</string>
     <string name="no_apps">No apps</string>
     <string name="search_apps">Search apps</string>
-    <string name="network_short">Cloud, LAN</string>
+    <string name="network_short">Network</string>
     <string name="drive_mine">My Drive</string>
     <string name="drive_shared">Shared with me</string>
     <string name="drive_drives">Shared drives</string>
@@ -428,10 +428,10 @@
     <string name="drop_note">Both devices must be on the same Wi-Fi. Files are saved to “%1$s”. The connection closes when you leave this screen. Data is not encrypted, so don\'t use it for private files on shared Wi-Fi.</string>
     <string name="drop_opening">Opening…</string>
     <string name="drop_stay">Don\'t ask again until I leave this screen</string>
-    <string name="network">Cloud and network</string>
-    <string name="network_sub">Cloud accounts, computer, NAS, FTP</string>
-    <string name="no_servers">No accounts yet</string>
-    <string name="no_servers_sub">Add a cloud account, a shared folder on your computer or an FTP server.</string>
+    <string name="network">Network servers</string>
+    <string name="network_sub">Computer, NAS, SMB, FTP and FTPS</string>
+    <string name="no_servers">No servers yet</string>
+    <string name="no_servers_sub">Add a shared folder from your computer, a NAS or an FTP server.</string>
     <string name="err_tls">Couldn\'t open a secure connection. If the server has no https, start the address with http://</string>
     <string name="add_account">Add account</string>
     <string name="add_pc">Computer, NAS or FTP</string>
@@ -536,7 +536,7 @@
     <string name="install_text">Android will ask for the final confirmation. The backup doesn\'t contain the app\'s own data.</string>
     <string name="install_done">App installed</string>
     <string name="install_failed">Android didn\'t install this app</string>
-    <string name="install_conflict">The installed version has a different signature or is newer. Uninstall it first.</string>
+    <string name="install_conflict">Installation conflict. Check the package version and signature.</string>
     <string name="install_incompatible">This app isn\'t compatible with this device</string>
     <string name="install_unreadable">This file contains no app to install</string>
     <string name="updates">New versions</string>
@@ -549,7 +549,7 @@
     <string name="update_check">Check for updates</string>
     <string name="update_none">You have the latest version</string>
     <string name="update_not_ours">The downloaded file isn\'t signed by this app, so it wasn\'t installed</string>
-    <string name="later">Later</string>
+    <string name="later">Move later</string>
     <plurals name="drive_delete_text">
         <item quantity="one">%d item will go to Drive\'s trash. You can restore it from Drive within 30 days.</item>
         <item quantity="other">%d items will go to Drive\'s trash. You can restore them from Drive within 30 days.</item>

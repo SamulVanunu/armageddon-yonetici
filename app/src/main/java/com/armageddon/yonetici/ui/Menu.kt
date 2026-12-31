@@ -21,7 +21,7 @@ import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.CloudUpload
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Edit
@@ -76,11 +76,16 @@ fun moreActions(vm: Vm, items: List<FileItem>, inSheet: Boolean = false): List<F
     val fav by vm.prefs.state.collectAsState()
     val files = items.isNotEmpty() && items.none { it.isDir }
     return buildList {
-        if (one != null && !one.isDir) add(FileAction(R.string.open_with, Icons.AutoMirrored.Outlined.OpenInNew) { vm.clearSelection(); if (!openExternal(c, one.path)) vm.ops.say(fail) })
+        if (one != null && !one.isDir) add(FileAction(R.string.open_with, Icons.AutoMirrored.Outlined.OpenInNew) {
+            vm.clearSelection()
+            val ext = extOf(one.name)
+            if (ext == "apk" || ext in com.armageddon.yonetici.data.Backup.bundleExt) vm.dialog = Dialog.Install(one.file)
+            else if (!openExternal(c, one.path)) vm.ops.say(fail)
+        })
         if (one != null && one.isDir && !tv) add(FileAction(R.string.open_new_tab, Icons.Outlined.Tab) { if (vm.screen != Screen.Browser) vm.openFolder(one.path) else vm.newTab(one.path) })
         if (files && !inSheet && !tv) add(FileAction(R.string.share, Icons.Outlined.Share) { if (!share(c, items)) vm.ops.say(fail) })
         add(FileAction(R.string.near_send, Icons.Rounded.Sensors) { vm.near(items) })
-        add(FileAction(R.string.to_cloud, Icons.Outlined.CloudUpload) { vm.toCloud(items) })
+        add(FileAction(R.string.to_server, Icons.Outlined.Dns) { vm.toCloud(items) })
         if (one != null && vm.screen != Screen.Browser) add(FileAction(R.string.show_in_folder, Icons.Outlined.FolderOpen) { one.file.parent?.let { vm.openFolder(it) } })
         if (one == null || !Archives.canOpen(one.name)) if (!(inSheet && one?.isDir == true && !tv)) add(FileAction(R.string.compress, Icons.Outlined.Archive) { vm.dialog = Dialog.Compress(items) })
         if (one != null) add(FileAction(if (one.path in fav.favorites) R.string.unfavorite else R.string.favorite, Icons.Outlined.StarOutline) { vm.prefs.toggleFavorite(one.path); vm.clearSelection() })

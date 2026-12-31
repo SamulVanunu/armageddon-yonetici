@@ -244,6 +244,15 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                                 TextBtn(stringResource(R.string.cancel), { vm.ops.cancel() })
                             }
                             if (o.total > 0) LinearProgressIndicator({ o.fraction }, Modifier.fillMaxWidth().padding(end = 10.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 10.dp))
+                            if (o.canPause) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (o.rate > 0 && !o.paused && o.total > o.done) {
+                                        Text(stringResource(R.string.speed_eta, size(o.rate), 1 + (o.total - o.done - 1) / o.rate),
+                                            Modifier.weight(1f), color = ak.dim, fontSize = 13.sp)
+                                    }
+                                    TextBtn(stringResource(if (o.paused) R.string.continue_transfer else R.string.pause), { vm.ops.togglePause() })
+                                }
+                            }
                             Text(o.name, Modifier.padding(top = 6.dp), color = ak.dim, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
                         }
                     }

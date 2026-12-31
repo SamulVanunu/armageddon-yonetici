@@ -28,7 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CancellationException
 
-data class OpState(@param:StringRes val title: Int, val name: String, val done: Long, val total: Long) {
+data class OpState(@param:StringRes val title: Int, val name: String, val done: Long, val total: Long, val paused: Boolean = false, val rate: Long = 0L, val canPause: Boolean = false) {
     val fraction get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
 }
 class UsbRequest(val root: String, val retry: () -> Unit)
@@ -46,16 +46,17 @@ class Ops(private val app: App) {
     private val mutex = Mutex()
     @Volatile private var current: Progress? = null
 
+    fun togglePause() { current?.togglePause() }
     fun cancel() { current?.cancelled = true }
     fun say(text: String, undo: (() -> Unit)? = null) { messages.tryEmit(Msg(text, undo = undo)) }
 
     /** [fail] true dönerse hata orada ele alınmıştır. */
-    fun <T> run(@StringRes title: Int, done: (T) -> Msg?, fail: ((Throwable) -> Boolean)? = null, block: (Progress) -> T) {
+    fun <T> run(@StringRes title: Int, done: (T) -> Msg?, fail: ((Throwable) -> Boolean)? = null, canPause: Boolean = false, block: (Progress) -> T) {
         scope.launch {
             mutex.withLock {
-                val p = Progress { state.value = OpState(title, it.current, it.done, it.total) }
+                val p = Progress { state.value = OpState(title, it.current, it.done, it.total, it.paused, it.bytesPerSecond(), canPause) }
                 current = p
-                state.value = OpState(title, "", 0, 0)
+                state.value = OpState(title, "", 0, 0, canPause = canPause)
                 val service = launch {
                     delay(700)
                     runCatching { ContextCompat.startForegroundService(app, Intent(app, OpService::class.java)) }
@@ -66,7 +67,7 @@ class Ops(private val app: App) {
                 } catch (e: CancellationException) {
                     say(app.loc.getString(R.string.cancelled))
                 } catch (e: NeedUsbAccess) {
-                    usb.value = UsbRequest(e.root) { run(title, done, fail, block) }
+                    usb.value = UsbRequest(e.root) { run(title, done, fail, canPause, block) }
                 } catch (e: Throwable) {
                     if (fail?.invoke(e) != true) say(errorText(e))
                 } finally {

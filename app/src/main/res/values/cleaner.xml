@@ -10,9 +10,16 @@
     <string name="clean_restore">Include again and rescan manually · %1$s</string>
     <string name="clean_confirm">Delete %1$d selected folders?</string>
     <string name="clean_warning">Permanent removal. Only folders still empty at deletion will be removed. Cancelling cannot undo completed removals.</string>
-    <string name="restricted_notice">Android may hide files here. Try the system Files app without Wi-Fi. Your device may still restrict access.</string>
+    <string name="restricted_notice">Android 11 and later restrict this folder. If the system allows selection, Armageddon remembers read access.</string>
+    <string name="restricted_access">Folder access</string>
+    <string name="restricted_select">Select folder</string>
+    <string name="restricted_saved">Saved folders</string>
+    <string name="restricted_wrong_folder">Could not get read access to %1$s or one of its subfolders on this device.</string>
+    <string name="restricted_expired">Cannot read this folder. Access may have been revoked or the storage device disconnected.</string>
+    <string name="restricted_empty">No visible files.</string>
+    <string name="restricted_copy">Copy to Downloads?</string>
     <string name="restricted_open">Open in system Files</string>
     <string name="restricted_missing">System Files cannot open this location.</string>
-    <string name="restricted_usb">Alternative: connect to a trusted computer by USB, unlock the device and select File transfer. If the folder is hidden, use the original app to export your files.</string>
+    <string name="restricted_usb">If you cannot select the folder, export the files from the original app or try USB file transfer on a trusted computer.</string>
     <string name="restricted_import">Copy accessible files to Downloads</string>
 </resources>

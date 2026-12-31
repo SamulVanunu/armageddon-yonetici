@@ -45,7 +45,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MobileScreenShare
 import androidx.compose.material.icons.outlined.Settings
@@ -119,10 +119,11 @@ private val rail = listOf(
     RailItem(R.string.files, Icons.Outlined.Folder) { it.tvGo(Tab.HOME); it.openFolder(it.internalRoot) },
     RailItem(R.string.videos, Icons.Outlined.SmartDisplay) { it.tvGo(Tab.HOME, Screen.Files(Category.VIDEOS)) },
     RailItem(R.string.install_apk, Icons.Outlined.Android) { it.tvGo(Tab.HOME, Screen.Files(Category.APK)) },
-    RailItem(R.string.network_short, Icons.Outlined.Cloud) { it.tvGo(Tab.HOME, Screen.Network) },
+    RailItem(R.string.network_short, Icons.Outlined.Dns) { it.tvGo(Tab.HOME, Screen.Network) },
     RailItem(R.string.near_short, Icons.Outlined.MobileScreenShare) { it.outgoing = emptyList(); it.tvGo(Tab.HOME, Screen.Nearby) },
     RailItem(R.string.tab_vault, Icons.Outlined.Lock) { it.tvGo(Tab.VAULT) },
     RailItem(R.string.tab_settings, Icons.Outlined.Settings) { it.tvGo(Tab.SETTINGS) },
+    RailItem(R.string.tab_analysis, Icons.Rounded.DataUsage) { it.tvGo(Tab.HOME, Screen.Analysis) },
 )
 private fun railIndex(vm: Vm): Int = when (val s = vm.stack.getOrNull(1)) {
     null -> when (vm.tab) { Tab.VAULT -> 6; Tab.SETTINGS -> 7; else -> 0 }
@@ -130,6 +131,7 @@ private fun railIndex(vm: Vm): Int = when (val s = vm.stack.getOrNull(1)) {
     is Screen.Files -> when (s.cat) { Category.VIDEOS -> 2; Category.APK -> 3; else -> 0 }
     Screen.Network, is Screen.Remote -> 4
     Screen.Nearby -> 5
+    Screen.Analysis -> 8
     else -> if (vm.tab == Tab.SETTINGS) 7 else 0
 }
 
@@ -197,13 +199,14 @@ private fun TvMountains(modifier: Modifier) {
 fun TvHome(vm: Vm) {
     val version by vm.ops.version.collectAsState()
     LaunchedEffect(Unit) { vm.watchVolumes() }
-    val watched by produceState(emptyList<Watched>(), version, vm.screen) { value = withContext(Dispatchers.IO) { vm.app.watch.recent(12) } }
-    val recent by produceState(emptyList<FileItem>(), version) { value = withContext(Dispatchers.IO) { vm.app.media.query(Category.VIDEOS, 12) } }
-    TvHomeContent(vm.volumes, watched, recent, { vm.openFolder(it.root) }, { vm.open(Screen.Player(listOf(it), 0)) }, { it.go(vm) }, { vm.open(it) }) { val m = Modifier.padding(start = 18.dp, end = 36.dp, bottom = 16.dp); UpdateCard(vm, m); TrashCard(vm, m) }
+    val settings by vm.prefs.state.collectAsState()
+    val watched by produceState(emptyList<Watched>(), version, vm.screen, settings.showVideos) { value = if (settings.showVideos) withContext(Dispatchers.IO) { vm.app.watch.recent(12) } else emptyList() }
+    val recent by produceState(emptyList<FileItem>(), version, settings.showVideos) { value = if (settings.showVideos) withContext(Dispatchers.IO) { vm.app.media.query(Category.VIDEOS, 12) } else emptyList() }
+    TvHomeContent(vm.volumes, watched, recent, { vm.openFolder(it.root) }, { vm.open(Screen.Player(listOf(it), 0)) }, { it.go(vm) }, { vm.open(it) }, homeItems(settings.tvOrder, true)) { val m = Modifier.padding(start = 18.dp, end = 36.dp, bottom = 16.dp); UpdateCard(vm, m); TrashCard(vm, m) }
 }
 
 @Composable
-fun TvHomeContent(volumes: List<Volume>, watched: List<Watched>, recent: List<FileItem>, onVolume: (Volume) -> Unit, onPlay: (String) -> Unit, onShortcut: (Shortcut) -> Unit, onScreen: (Screen) -> Unit, notice: @Composable () -> Unit = {}) {
+fun TvHomeContent(volumes: List<Volume>, watched: List<Watched>, recent: List<FileItem>, onVolume: (Volume) -> Unit, onPlay: (String) -> Unit, onShortcut: (Shortcut) -> Unit, onScreen: (Screen) -> Unit, shortcuts: List<Shortcut> = tvDefaults, notice: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 30.dp, bottom = 34.dp)) {
         notice()
         LazyRow(horizontalArrangement = Arrangement.spacedBy(15.dp), contentPadding = PaddingValues(start = 18.dp, end = 36.dp)) {
@@ -217,19 +220,22 @@ fun TvHomeContent(volumes: List<Volume>, watched: List<Watched>, recent: List<Fi
                 }
             }
         }
+        TvQuickRow(shortcuts, onShortcut, onScreen)
         val cards = if (watched.isNotEmpty()) watched.map { Triple(it.path, it.fraction, left(it.left)) } else recent.map { Triple(it.path, -1f, size(it.size)) }
         if (cards.isNotEmpty()) {
             Text(stringResource(if (watched.isNotEmpty()) R.string.continue_watching else R.string.recent_videos), Modifier.padding(start = 18.dp, top = 20.dp, bottom = 10.dp), color = ak.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(18.dp), contentPadding = PaddingValues(start = 18.dp, end = 36.dp)) { items(cards, key = { it.first }) { VideoCard(it.first, it.second, it.third) { onPlay(it.first) } } }
         }
+    }
+}
+
+@Composable
+private fun TvQuickRow(shortcuts: List<Shortcut>, onShortcut: (Shortcut) -> Unit, onScreen: (Screen) -> Unit) {
         Text(stringResource(R.string.quick_access), Modifier.padding(start = 18.dp, top = 20.dp, bottom = 10.dp), color = ak.text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(start = 18.dp, end = 36.dp)) {
-            // Ağ zaten sol menüde.
-            items(allShortcuts.filter { it.label !in listOf(R.string.videos, R.string.apks, R.string.network) }) { s -> Quick(s.icon, stringResource(s.label), s.tint) { onShortcut(s) } }
-            item { Quick(Icons.Rounded.DataUsage, stringResource(R.string.tab_analysis), Color(0xFF3692FF)) { onScreen(Screen.Analysis) } }
+        LazyRow(Modifier.focusRestorer().focusGroup(), horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(start = 18.dp, end = 36.dp)) {
+            items(shortcuts, key = { it.id }) { s -> Quick(s.icon, stringResource(s.label), s.tint) { onShortcut(s) } }
             item { Quick(Icons.Rounded.Search, stringResource(R.string.search), Color(0xFF4DA3FF)) { onScreen(Screen.Search) } }
         }
-    }
 }
 
 @Composable
@@ -268,8 +274,8 @@ fun TvFiles(vm: Vm, key: String, title: String, crumb: String?, loaded: Boolean,
     val state = vm.listStates.getOrPut("tv$key") { LazyListState() }
     val row = remember { FocusRequester() }
     val panel = remember { FocusRequester() }
-    val target = remember(key, loaded, list.isEmpty()) { list.firstOrNull { it.path == vm.lastFocus[key] }?.path ?: list.firstOrNull()?.path }
-    LaunchedEffect(key, loaded, list.isEmpty()) {
+    val target = remember(key, loaded, list) { list.firstOrNull { it.path == vm.lastFocus[key] }?.path ?: list.firstOrNull()?.path }
+    LaunchedEffect(key, loaded, target) {
         if (target == null) return@LaunchedEffect
         val i = list.indexOfFirst { it.path == target }
         if (i >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == i }) state.scrollToItem(i)

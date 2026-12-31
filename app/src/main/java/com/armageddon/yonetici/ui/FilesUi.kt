@@ -60,6 +60,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -91,6 +92,7 @@ import com.armageddon.yonetici.R
 import com.armageddon.yonetici.data.Category
 import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.Finder
+import com.armageddon.yonetici.data.FolderGrants
 import com.armageddon.yonetici.data.Sort
 import com.armageddon.yonetici.data.SortBy
 import com.armageddon.yonetici.data.Trash
@@ -200,19 +202,30 @@ fun BrowserScreen(vm: Vm) {
     val list = items?.second.orEmpty()
     val vol = vm.volumes.filter { path == it.root || path.startsWith(it.root + "/") }.maxByOrNull { it.root.length }
     val relative = vol?.let { path.removePrefix(it.root + "/") }
-    if (android.os.Build.VERSION.SDK_INT >= 30 && vol != null && relative != null &&
-        (relative == "Android/data" || relative == "Android/obb") &&
-        items != null && items.second.isNullOrEmpty()) {
-        RestrictedFolder(vm, relative, if (vol.root == vm.internalRoot) "primary" else File(vol.root).name)
+    val restricted = android.os.Build.VERSION.SDK_INT >= 30 &&
+        relative != null && FolderGrants.restricted(relative)
+    var showAccess by rememberSaveable(path) { mutableStateOf(false) }
+    val needsAccess = restricted && items != null &&
+        (items.second == null || (FolderGrants.atRoot(relative.orEmpty()) && list.isEmpty()))
+    if ((needsAccess || showAccess) && restricted) {
+        key(path) {
+            RestrictedFolder(vm, relative, if (vol.root == vm.internalRoot) "primary" else File(vol.root).name) {
+                if (needsAccess) vm.back() else showAccess = false
+            }
+        }
         return
     }
+    val offerAccess = restricted && !vm.selecting && FolderGrants.atRoot(relative.orEmpty())
     var menu by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
 
     if (LocalTv.current) {
         val root = vol?.root ?: vm.internalRoot
         val crumb = listOf(vol?.let { volumeName(it) } ?: root) + path.removePrefix(root).split('/').filter { it.isNotEmpty() }
-        TvFiles(vm, path, if (path == root) crumb[0] else File(path).name, if (path == root) null else crumb.joinToString("  ›  "), items != null, items?.second, stringResource(if (items != null && items.second == null) R.string.cannot_open_folder else R.string.empty_folder), path)
+        Column(Modifier.fillMaxSize()) {
+            if (offerAccess) TextBtn(stringResource(R.string.restricted_access), { showAccess = true })
+            TvFiles(vm, path, if (path == root) crumb[0] else File(path).name, if (path == root) null else crumb.joinToString("  ›  "), items != null, items?.second, stringResource(if (items != null && items.second == null) R.string.cannot_open_folder else R.string.empty_folder), path)
+        }
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -252,6 +265,7 @@ fun BrowserScreen(vm: Vm) {
             }
             ViewToggle(vm, s.grid)
         }
+        if (offerAccess) TextBtn(stringResource(R.string.restricted_access), { showAccess = true })
         if (relative == "Android" && android.os.Build.VERSION.SDK_INT >= 30 && !vm.selecting) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 for (child in listOf("data", "obb")) {
@@ -381,7 +395,16 @@ fun SearchScreen(vm: Vm) {
         }
         busy = false
     }
-    val list = when (mode) { 1 -> hits.filter { !it.isDir }; 2 -> hits.filter { it.isDir }; else -> hits.toList() }
+    val list = when (mode) {
+        1 -> hits.filter { !it.isDir }
+        2 -> hits.filter { it.isDir }
+        3 -> hits.filter { it.kind == com.armageddon.yonetici.data.Kind.APK }
+        4 -> hits.filter { it.kind == com.armageddon.yonetici.data.Kind.IMAGE }
+        5 -> hits.filter { it.kind == com.armageddon.yonetici.data.Kind.VIDEO }
+        6 -> hits.filter { it.kind == com.armageddon.yonetici.data.Kind.ZIP }
+        7 -> hits.filter { it.size >= 100L * 1024 * 1024 }
+        else -> hits.toList()
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         if (vm.selecting) SelectionTop(vm, list)
         else Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 4.dp, end = 14.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -396,8 +419,8 @@ fun SearchScreen(vm: Vm) {
                 if (q.isNotEmpty()) Ic(Icons.Rounded.Close, stringResource(R.string.clear), { q = "" })
             }
         }
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(R.string.all, R.string.files, R.string.folders).forEachIndexed { i, l ->
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(R.string.all, R.string.files, R.string.folders, R.string.apks, R.string.images, R.string.videos, R.string.zip, R.string.at_least_100).forEachIndexed { i, l ->
                 val on = mode == i
                 Text(stringResource(l), Modifier.clip(RoundedCornerShape(22.dp)).background(if (on) ak.blue.copy(alpha = .28f) else ak.card).selectable(on, role = Role.RadioButton) { mode = i }.padding(horizontal = 20.dp, vertical = 12.dp), color = if (on) ak.text else ak.dim, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
             }

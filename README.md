@@ -4,7 +4,7 @@
 
 Telefon, tablet ve Android TV için reklamsız dosya yöneticisi. Android 7.0 ve üstünde çalışır. Türkçe ve İngilizce.
 
-**Güncel sürüm: 1.3.1** · [Son APK’yı indir](https://github.com/SamulVanunu/armageddon-yonetici/releases/latest/download/Armageddon-Yonetici.apk) · [Bütün sürümler](../../releases)
+[Son APK’yı indir](https://github.com/SamulVanunu/armageddon-yonetici/releases/latest/download/Armageddon-Yonetici.apk) · [Bütün sürümler](../../releases)
 
 <p>
 <img src="gorseller/telefon-1.png" width="200" alt="Ana sayfa">
@@ -17,6 +17,16 @@ Telefon, tablet ve Android TV için reklamsız dosya yöneticisi. Android 7.0 ve
 <img src="gorseller/tv-2.png" width="400" alt="TV dosya listesi">
 </p>
 
+## 1.3.2 sürümündeki değişiklikler
+
+[1.3.2 sürüm notları](surumler/1.3.2.md) dosya çakışmalarını, APK karşılaştırmasını, klasör erişimini, ana ekran ve TV değişikliklerini açıklar.
+
+### Android/data ve Android/obb
+
+Android 11 ve üstünde sistem bu klasörlerin seçilmesini engelleyebilir. İçerik kısmen görünüyorsa **Klasör erişimi** seçeneğini aç. Liste boşsa erişim ekranı kendiliğinden açılır. Sistem izin verirse **Klasör seç** ile ilgili klasörü seçebilir, sonrasında kayıtlı klasörlerden dosya seçip İndirilenler’e kopyalayabilirsin. Kayıtlı izin yalnızca okuma içindir ve başka uygulamaların izinlerini kullanmaz.
+
+Seçim kapalıysa ilgili uygulamanın dışa aktarma özelliğini kullan. [Android’in klasör kısıtlamaları](https://developer.android.com/training/data-storage/shared/documents-files#directory-access-restrictions) cihaz ve sistem sürümüne göre erişimi sınırlayabilir.
+
 ## Neler yapar
 - **Dosyalar:** dahili hafıza, SD kart ve USB bellek; kopyalama, taşıma, çoklu seçim, sekmeler, favoriler
 - **Arşivler:** ZIP oluşturma; ZIP, RAR, 7z ve TAR içine bakma, istediğin dosyayı çıkarma, parolalı ZIP, 7z ve RAR açma
@@ -25,10 +35,10 @@ Telefon, tablet ve Android TV için reklamsız dosya yöneticisi. Android 7.0 ve
 - **Android TV:** kumandaya göre hazırlanmış ekranlar
 - **Yer açma:** depolama analizi, en büyük dosyalar, birebir aynı kopyalar, geri alınabilen çöp kutusu, istersen kalıcı silme
 - **Şifreli kasa:** AES-256; PIN ya da parmak iziyle açılır
-- **Bulut:** Nextcloud, Yandex Disk, pCloud ve WebDAV sunan diğer hizmetler; birden çok hesap, yükleme, indirme, dosyayı doğrudan açma. Telefondaki Drive, OneDrive ve Dropbox uygulamalarından giriş yapmadan dosya alma ve oraya kaydetme
+- 1.3.2 sürümünde bulut bağlantıları geçici olarak kapalı. Mevcut hesaplar silinmez.
 - **Ağ:** SMB ile bilgisayar ve NAS, FTP ve FTPS ile sunucu
 
-Reklam yok, üyelik yok, veri toplama yok. Dosyalar cihazdan cihaza şifreli gider, araya sunucu girmez. Bulut hesabını sen eklersin; şifre telefonunda şifreli saklanır ve yalnız o hizmete gönderilir. Karekodla ve tarayıcıyla aktarımda bağlantı şifresizdir, yalnız güvendiğin ağda kullan.
+Reklam yok. Yerel dosyaları yönetmek için üyelik gerekmez.
 
 ## Kurulum
 1. [Son APK’yı](https://github.com/SamulVanunu/armageddon-yonetici/releases/latest/download/Armageddon-Yonetici.apk) indir. Bu adres hep son sürümü verir.
@@ -45,9 +55,6 @@ Android Studio ile klasörü aç ve çalıştır, ya da:
     ./gradlew :app:bundleRelease         # Play için AAB
 
 `.github/workflows/derle.yml` her değişiklikte testleri çalıştırıp deneme APK'sı üretir. Yeni sürüm için Actions → Release → Run workflow deyip sürüm numarasını yaz.
-
-## Bulut hizmetleri
-Google Drive, Dropbox, OneDrive ve Box kodu hazırdır, ama bu hizmetler uygulamanın onlara bir kez kaydedilmesini ister. Google Drive tam erişimle (`drive` kapsamı) çalışır: bütün dosyalar, paylaşılanlar, ortak drive’lar, taşıma, kopyalama, ad değiştirme ve kota. Google bu kapsam için uygulamayı doğrulamak ister; doğrulanana kadar en çok 100 kullanıcı bağlanabilir. Ana sayfa ve gizlilik politikası `docs/` klasöründedir. Kimliği `bulut.properties` içinde boş olan hizmet uygulamada görünmez. Box’ın gizli anahtarı dosyaya yazılmaz, `BOX_SECRET` adıyla GitHub secret olarak eklenir. Dönüş adresi hepsinde `com.armageddon.yonetici://bulut`.
 
 ## İmza
 Yayın sürümü için proje köküne `keystore.properties` koy:
@@ -66,7 +73,7 @@ Fikirleriyle katkıda bulunanlar: umutavcilar (Telegram)
 - `data/`: dosya işlemleri, çöp kutusu, arşivler (ZIP, RAR, 7z, TAR), uygulama yedeği, güncelleme, USB izni, arama, kasa şifrelemesi, SMB/FTP, bulut (`Cloud.kt`, `Clouds.kt`, Google Drive için `Drive.kt`), Android dosya seçicisi (`Picked.kt`), şifreli RAR (`RarKey.kt`)
 - `ops/`: uzun işlemler, yakındaki cihazlarla aktarım (`Nearby.kt`, LocalSend protokolü 2), tarayıcıdan alma (`WebDrop.kt`) ve bildirim servisleri
 - `ui/`: ekranlar (`Tv*.kt` TV görünümü)
-- `surumler/`: her sürümün notu (`1.3.1.md` gibi, `<!-- tr -->` ve `<!-- en -->` bölümleriyle); Release iş akışı ve uygulama içindeki güncelleme penceresi bunu kullanır
+- `surumler/`: her sürümün notu (`1.3.2.md` gibi, `<!-- tr -->` ve `<!-- en -->` bölümleriyle); Release iş akışı ve uygulama içindeki güncelleme penceresi bunu kullanır
 
 ## Lisans notu
 SMB desteği jcifs-ng kitaplığından gelir (LGPL 2.1). Kitaplık değiştirilmeden kullanılır ve küçültmede sınıf adları korunur. Uygulama içindeki Lisanslar sayfası kaldırılmamalıdır.

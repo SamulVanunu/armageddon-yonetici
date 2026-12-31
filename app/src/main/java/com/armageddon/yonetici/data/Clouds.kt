@@ -34,7 +34,7 @@ class GoogleTrouble(val code: Int) : IOException("Google $code")
  * Bulut hesapları: giriş, erişim anahtarını yenileme ve doğru sürücüyü açma. Uygulamanın sunucusu yoktur;
  * telefon doğrudan kullanıcının kendi bulutuyla konuşur. Anahtarlar telefonda şifreli saklanır.
  */
-class Clouds(private val c: Context, private val store: ServerStore, private val ids: Ids = Ids()) {
+class Clouds(private val c: Context, private val store: ServerStore, private val ids: Ids = Ids(), val accountsEnabled: Boolean = false) {
     /** Uygulamayı bulut hizmetlerine tanıtan kimlikler; boş olan hizmet ekranda çıkmaz. */
     class Ids(val google: Boolean = BuildConfig.GOOGLE_DRIVE, val dropbox: String = BuildConfig.DROPBOX_KEY, val onedrive: String = BuildConfig.ONEDRIVE_ID, val box: String = BuildConfig.BOX_ID, val boxSecret: String = BuildConfig.BOX_SECRET,
         val dropboxApi: String = "https://api.dropboxapi.com", val microsoft: String = "https://login.microsoftonline.com", val graph: String = "https://graph.microsoft.com", val boxApi: String = "https://api.box.com",

@@ -84,13 +84,17 @@ object Backup {
         }
     }
 
+    internal fun installEntries(z: ZipFile): List<ZipEntry> {
+        val l = z.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".apk", true) && !it.name.contains("..") }.toList()
+        // bundletool çıktısında parçalar splits/ altındadır; ayrıca duran tek parçalı kopyalar karışmasın.
+        return l.filter { !it.name.contains('/') }.ifEmpty { l.filter { it.name.startsWith("splits/") } }.ifEmpty { throw NotInstallable() }
+    }
+
     /** .apks, .xapk ve .apkm içindeki bütün parçaları tek oturumda kurar. Son onayı her zaman Android sorar. */
     fun install(c: Context, f: File, p: Progress) {
         val pi = c.packageManager.packageInstaller
         ZipFile(f).use { z ->
-            val l = z.entries().asSequence().filter { !it.isDirectory && it.name.endsWith(".apk", true) && !it.name.contains("..") }.toList()
-            // bundletool çıktısında parçalar splits/ altındadır; ayrıca duran tek parçalı kopyalar karışmasın.
-            val use = l.filter { !it.name.contains('/') }.ifEmpty { l.filter { it.name.startsWith("splits/") } }.ifEmpty { throw NotInstallable() }
+            val use = installEntries(z)
             p.total = use.sumOf { it.size.coerceAtLeast(0) }; p.file(f.name)
             val id = pi.createSession(PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setSize(p.total) })
             try {
