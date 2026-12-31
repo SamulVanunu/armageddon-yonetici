@@ -550,7 +550,7 @@ class ScreensTest {
         rule.runOnIdle { vm.open(Screen.Analysis) }
         until { vm.usage != null && !vm.measuring }
         val before = vm.usage!!
-        put("Movies/yeni.mp4", 5_000_000); put("DCIM/V3.lsav", 1_000_000); put(".armageddon_trash/x/eski.mp4", 3_000_000)
+        put("Movies/yeni.mp4", 5_000_000); put("DCIM/V3.lsav", 1_000_000); put("${Trash.DIR}/x/eski.mp4", 3_000_000)
         rule.onNodeWithContentDescription("Yenile").performClick()
         until { vm.usage != before && !vm.measuring }
         assertEquals(before.videos + 6_000_000, vm.usage!!.videos)
