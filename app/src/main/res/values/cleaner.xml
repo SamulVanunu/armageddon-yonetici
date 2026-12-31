@@ -22,4 +22,5 @@
     <string name="restricted_missing">System Files cannot open this location.</string>
     <string name="restricted_usb">If you cannot select the folder, export the files from the original app or try USB file transfer on a trusted computer.</string>
     <string name="restricted_import">Copy accessible files to Downloads</string>
+    <string name="restricted_diagnostic">Check access status</string>
 </resources>

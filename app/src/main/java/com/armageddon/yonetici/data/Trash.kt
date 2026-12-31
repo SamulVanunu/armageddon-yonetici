@@ -8,7 +8,7 @@ data class TrashEntry(val dir: File, val content: File, val originalPath: String
 
 /** Çöp kutusu silinen dosyayı aynı diskte gizli klasöre taşır, bu yüzden silme ve geri alma anında olur. */
 object Trash {
-    const val DIR = ".armageddon_preview_trash"
+    const val DIR = ".armageddon_diagnostic_trash"
 
     private fun rootFor(f: File, roots: List<String>): File {
         val r = roots.filter { f.path == it || f.path.startsWith("$it/") }.maxByOrNull { it.length } ?: throw IOException(f.path)

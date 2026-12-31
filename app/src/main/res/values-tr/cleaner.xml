@@ -22,4 +22,5 @@
     <string name="restricted_missing">Sistem Dosyalar uygulaması bu konumu açamadı.</string>
     <string name="restricted_usb">Klasör seçilemiyorsa dosyaları ilgili uygulamadan dışa aktarabilir veya USB ile güvendiğin bir bilgisayarda Dosya aktarımı seçeneğini deneyebilirsin.</string>
     <string name="restricted_import">Erişilebilen dosyaları İndirilenler klasörüne kopyala</string>
+    <string name="restricted_diagnostic">Erişim durumunu kontrol et</string>
 </resources>

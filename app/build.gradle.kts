@@ -17,11 +17,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.armageddon.yonetici.preview"
+        applicationId = "com.armageddon.yonetici.diagnostic"
         minSdk = 24
         targetSdk = 36
         versionCode = 9
-        versionName = "1.3.2-preview"
+        versionName = "1.3.2-diagnostic"
         // Bulut geçici olarak kapalı. Ortamda tanımlı olsa bile APK içine kimlik ekleme.
         listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"\"") }
         buildConfigField("boolean", "GOOGLE_DRIVE", "false")

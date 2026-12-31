@@ -209,7 +209,7 @@ fun BrowserScreen(vm: Vm) {
         (items.second == null || (FolderGrants.atRoot(relative.orEmpty()) && list.isEmpty()))
     if ((needsAccess || showAccess) && restricted) {
         key(path) {
-            RestrictedFolder(vm, relative, if (vol.root == vm.internalRoot) "primary" else File(vol.root).name) {
+            RestrictedFolder(vm, relative, if (vol.root == vm.internalRoot) "primary" else File(vol.root).name, directPath = path) {
                 if (needsAccess) vm.back() else showAccess = false
             }
         }

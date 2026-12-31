@@ -26,7 +26,7 @@ import kotlinx.coroutines.withContext
 
 /** Never translate a document grant into a raw file path. Only read through the provider. */
 @Composable
-internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: () -> Unit) {
+internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, directPath: String? = null, exit: () -> Unit) {
     val context = LocalContext.current
     val cr = context.contentResolver
     val picker = rememberDocPicker(vm)
@@ -37,6 +37,8 @@ internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: 
     var refresh by remember { mutableIntStateOf(0) }
     var message by remember { mutableIntStateOf(0) }
     var pending by remember { mutableStateOf<Entry?>(null) }
+    var diagnostic by remember(directPath) { mutableStateOf<String?>(null) }
+    var checking by remember(directPath) { mutableStateOf(false) }
     val back: () -> Unit = { if (stack.isEmpty()) exit() else stack = stack.dropLast(1) }
     BackHandler(onBack = back)
 
@@ -100,6 +102,20 @@ internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: 
                         })
                     }
                     if (message != 0) item { Text(stringResource(message, relative), color = ak.text) }
+                    if (directPath != null) item {
+                        OutlinedButton(onClick = {
+                            checking = true
+                            scope.launch {
+                                diagnostic = withContext(Dispatchers.IO) {
+                                    com.armageddon.yonetici.data.FolderDiagnostic.check(context, directPath)
+                                }
+                                checking = false
+                            }
+                        }, enabled = !checking, modifier = Modifier.tvRing()) {
+                            Text(stringResource(R.string.restricted_diagnostic))
+                        }
+                    }
+                    diagnostic?.let { report -> item { Text(report, color = ak.text) } }
                     item {
                         OutlinedButton(onClick = {
                             val uri = DocumentsContract.buildDocumentUri(FolderGrants.AUTHORITY, "$volumeId:$relative")
