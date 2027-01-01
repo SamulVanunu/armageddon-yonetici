@@ -63,6 +63,8 @@ class ScreensTest {
         listOf("Android", "DCIM", "Documents", "Games", "Movies", "Music", "Pictures").forEach { File(root, it).mkdirs() }
         put("DCIM/IMG_1.jpg"); put("Movies/video.mp4", 96_000); put("Movies/montaj.mp4", 50_000, 3); put("Music/a.mp3"); put("Documents/Fatura Kasım.pdf"); put("Documents/Bütçe 2026.xlsx", 40_000, 2)
         put("Download/Kira_sözleşmesi_2026_imzalı_son_hali_düzeltilmiş.pdf", 1_200_000); put("Download/Tatil.zip", 90_000, 5); put("Download/notlar.txt"); put("Download/uygulama.apk", 700_000, 9); put("Download/sunum.pptx", 14_000)
+        app.getSharedPreferences("release_history", 0).edit()
+            .putInt("last_seen_code", BuildConfig.VERSION_CODE).commit()
         vm = Vm(app)
     }
 

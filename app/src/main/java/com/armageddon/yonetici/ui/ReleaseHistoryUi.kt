@@ -1,6 +1,23 @@
 package com.armageddon.yonetici.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,8 +55,8 @@ internal fun WhatsNew(vm: Vm, idle: Boolean) {
 internal fun ReleaseHistoryBox(close: () -> Unit, latestOnly: Boolean = false) {
     val notes = ReleaseHistory.entries(BuildConfig.TEST_CHANNEL, BuildConfig.VERSION_CODE)
         .let { if (latestOnly) it.take(1) else it }
-    Box2(stringResource(if (latestOnly) R.string.whats_new else R.string.release_history),
-        close, { MainBtn(stringResource(R.string.ok), close) }, cancel = false) {
+    val title = stringResource(if (latestOnly) R.string.whats_new else R.string.release_history)
+    val body: @Composable ColumnScope.() -> Unit = {
         Text(stringResource(R.string.history_channel_notice), color = ak.dim, fontSize = 13.sp, lineHeight = 18.sp)
         if (notes.isEmpty()) Text(stringResource(R.string.history_empty), Modifier.padding(top = 12.dp))
         notes.forEach { note ->
@@ -58,4 +75,24 @@ internal fun ReleaseHistoryBox(close: () -> Unit, latestOnly: Boolean = false) {
             }
         }
     }
+    if (LocalTv.current) {
+        BackHandler(onBack = close)
+        val scroll = rememberScrollState()
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .68f))
+                .pointerInput(Unit) { detectTapGestures { } })
+            Surface(Modifier.widthIn(max = 620.dp).fillMaxWidth().padding(18.dp)
+                .focusProperties { onExit = { cancelFocusChange() } }.focusGroup(),
+                shape = RoundedCornerShape(22.dp), color = ak.card, contentColor = ak.text) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(title, color = ak.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 12.dp))
+                    Column(Modifier.fillMaxWidth().heightIn(max = 280.dp).tvScroll(scroll).verticalScroll(scroll), content = body)
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
+                        MainBtn(stringResource(R.string.ok), close)
+                    }
+                }
+            }
+        }
+    } else Box2(title, close, { MainBtn(stringResource(R.string.ok), close) }, cancel = false, body = body)
 }

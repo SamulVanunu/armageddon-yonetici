@@ -3,6 +3,12 @@ package com.armageddon.yonetici
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import android.os.Environment
+import org.junit.Before
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -26,6 +32,18 @@ class ReleaseHistoryScreenTest {
     @get:Rule val rule = createComposeRule()
     private val app get() = RuntimeEnvironment.getApplication() as App
 
+    @Before fun setup() {
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode("android:manage_external_storage", android.os.Process.myUid(), app.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("ext")
+        val root = Environment.getExternalStorageDirectory()
+        root.mkdirs()
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.storage.StorageManager::class.java))
+            .addStorageVolume(org.robolectric.shadows.StorageVolumeBuilder("0", root, "Dahili",
+                android.os.Process.myUserHandle(), Environment.MEDIA_MOUNTED).setIsPrimary(true).build())
+        org.robolectric.Shadows.shadowOf(app.packageManager).setPackagesForUid(android.os.Process.myUid(), app.packageName)
+    }
+
     @Test fun notesShowOnceAfterIdleAndPersistDismissal() {
         assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE == 12)
         val prefs = app.getSharedPreferences("release_history", 0)
@@ -42,6 +60,28 @@ class ReleaseHistoryScreenTest {
         rule.runOnIdle { assertEquals(12, prefs.getInt("last_seen_code", 0)); idle.value = false }
         rule.runOnIdle { idle.value = true }
         rule.onNodeWithText("Neler yeni?").assertDoesNotExist()
+    }
+
+    @Test @Config(qualifiers = "tr-w960dp-h540dp-land-television-xhdpi")
+    fun tvNotesStayInTheSameFocusTreeAndCanBeDismissed() {
+        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE == 12)
+        val prefs = app.getSharedPreferences("release_history", 0)
+        prefs.edit().putInt("last_seen_code", 11).commit()
+        val vm = Vm(app)
+        rule.setContent {
+            CompositionLocalProvider(LocalTv provides true) {
+                ArmageddonTheme(true) { Box(Modifier.fillMaxSize()) { WhatsNew(vm, true) } }
+            }
+        }
+        rule.onNodeWithText("Neler yeni?").assertExists()
+        rule.onRoot().assertExists()
+        // Scroll to the end, then move focus to the confirmation control with remote arrows.
+        rule.waitForIdle()
+        repeat(8) { rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }; rule.waitForIdle() }
+        rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Neler yeni?").assertDoesNotExist()
+        rule.runOnIdle { assertEquals(12, prefs.getInt("last_seen_code", 0)) }
     }
 
     @Test fun historyCanBeOpenedAgainWithBothTestReleases() {
