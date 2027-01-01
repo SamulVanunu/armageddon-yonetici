@@ -11,6 +11,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -138,7 +139,10 @@ class PlayerControlsTest {
         rule.mainClock.advanceTimeBy(600)
         org.robolectric.shadows.ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS)
         rule.runOnIdle { assertTrue(st.locked); assertTrue("locked pending action must be discarded", seeks.isEmpty()); st.error = true }
-        rule.onNodeWithContentDescription(label(R.string.unlock_screen)).assertExists()
+        rule.onNodeWithContentDescription(label(R.string.unlock_screen)).assertIsDisplayed()
+        rule.onNodeWithText(label(R.string.player_controls_locked)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_more)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(label(R.string.play)).assertDoesNotExist()
         rule.onNodeWithText(label(R.string.try_again)).assertDoesNotExist()
         rule.onNodeWithContentDescription(label(R.string.unlock_screen)).performClick()
         rule.waitForIdle()
@@ -172,6 +176,53 @@ class PlayerControlsTest {
         rule.onNodeWithText(label(R.string.player_repeat)).performClick()
         rule.onNodeWithText(label(R.string.player_repeat_one)).performClick()
         rule.runOnIdle { assertEquals(1, st.repeatMode); assertEquals(1, chosen) }
+    }
+    @Test fun compactPortraitChromeKeepsPrimaryControlsVisible() {
+        val st = state().apply { buffered = 64_000 }
+        show(st, actions())
+        for (id in listOf(R.string.back, R.string.lock_screen, R.string.player_more, R.string.play,
+            R.string.previous, R.string.next, R.string.speed, R.string.player_progress)) {
+            rule.onNodeWithContentDescription(label(id)).assertIsDisplayed()
+        }
+        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_seek_back, 10)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_more)).performClick()
+        rule.onNodeWithText(label(R.string.player_section_playback)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.play)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(label(R.string.player_close_panel)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_close_panel)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription(label(R.string.player_close_panel)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(label(R.string.play)).assertIsDisplayed()
+    }
+    @Test @Config(qualifiers = "tr-w640dp-h320dp-land-xhdpi") fun compactLandscapeDockPreservesSeekAndOverflow() {
+        val st = state()
+        show(st, actions())
+        rule.onNodeWithContentDescription(label(R.string.lock_screen)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_progress)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.play)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_seek_back, 10)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_more)).performClick()
+        rule.onNodeWithText(label(R.string.speed)).assertIsDisplayed()
+    }
+    @Test @Config(qualifiers = "tr-w960dp-h540dp-land-television-xhdpi") fun tvDockKeepsPlayFocusedAndSeekAccessible() {
+        show(state(), actions(), true)
+        rule.mainClock.advanceTimeBy(600)
+        rule.onNodeWithContentDescription(label(R.string.play)).assertIsDisplayed().assertIsFocused()
+        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_seek_back, 10)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_progress)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_more)).assertIsDisplayed()
+    }
+    @Test @Config(qualifiers = "tr-w640dp-h320dp-land-xhdpi") fun compactAudioChromeKeepsTransportAndProgressReachable() {
+        val st = state().apply { audioOnly = true; name = "recording.mp3" }
+        rule.setContent { ArmageddonTheme(true) { Box(Modifier.fillMaxSize()) { AudioControls(st, actions()) } } }
+        rule.onNodeWithContentDescription(label(R.string.player_more)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_progress)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.play)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(label(R.string.player_seek_back, 10)).assertIsDisplayed()
     }
     @Test fun secureLikeErrorStateNeverOffersExternalWhenUnavailable() {
         val st = state().apply { error = true }

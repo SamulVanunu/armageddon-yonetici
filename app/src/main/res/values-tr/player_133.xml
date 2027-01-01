@@ -29,4 +29,14 @@
     <string name="player_minutes">%1$d dakika</string>
     <string name="player_subtitle_label">Seçilen • %1$s</string>
     <string name="player_caption_auto">Otomatik (gömülü renkler)</string>
+    <string name="player_progress">Oynatma ilerlemesi</string>
+    <string name="player_video_label">Video</string>
+    <string name="player_audio_label">Ses</string>
+    <string name="player_controls_locked">Kontroller kilitli</string>
+    <string name="player_unlock_tv_hint">OK veya Geri ile kilidi aç.</string>
+    <string name="player_unlock_touch_hint">Açmak için düğmeye dokun.</string>
+    <string name="player_close_panel">Oynatıcı panelini kapat</string>
+    <string name="player_section_playback">Oynatma</string>
+    <string name="player_section_display">Görüntü ve ses</string>
+    <string name="player_section_external">Harici oynatıcılar</string>
 </resources>

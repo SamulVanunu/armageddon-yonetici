@@ -29,4 +29,14 @@
     <string name="player_minutes">%1$d minutes</string>
     <string name="player_subtitle_label">Selected • %1$s</string>
     <string name="player_caption_auto">Automatic (embedded colors)</string>
+    <string name="player_progress">Playback progress</string>
+    <string name="player_video_label">Video</string>
+    <string name="player_audio_label">Audio</string>
+    <string name="player_controls_locked">Controls locked</string>
+    <string name="player_unlock_tv_hint">Use OK or Back to unlock.</string>
+    <string name="player_unlock_touch_hint">Tap below to unlock.</string>
+    <string name="player_close_panel">Close player panel</string>
+    <string name="player_section_playback">Playback</string>
+    <string name="player_section_display">Display and audio</string>
+    <string name="player_section_external">External players</string>
 </resources>
