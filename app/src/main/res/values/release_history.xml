@@ -23,4 +23,14 @@
     <string name="history_test3_order">Visual PDF page selection and reordering with thumbnails, drag and accessible buttons.</string>
     <string name="history_test3_search">Search text in supported PDFs; scanned images are not OCR-processed.</string>
     <string name="history_test3_quality">Preserve page text and graphics for supported PDF page operations without rasterizing; advanced document features may be unavailable.</string>
+    <string name="history_stable_notice">Stable channel. Notes are available offline; features from earlier versions may have changed.</string>
+    <string name="history_stable133_files">Modern file actions, dual pane, safe batch rename, SHA-256 comparison and local operation history.</string>
+    <string name="history_stable133_delete">Delete confirmation defaults on for new installs; existing preference is preserved. Permanent deletion requires explicit selection.</string>
+    <string name="history_stable133_pdf">PDF viewing, image/camera/text creation, safe Save and Save As, split and merge.</string>
+    <string name="history_stable133_player">Modern video and audio controls, lock, subtitles, repeat and sleep timer; error and retry options.</string>
+    <string name="history_stable133_history">Release history and a first-run release-notes screen. VirusTotal links only open existing reports.</string>
+    <string name="history_stable132">Launch screen, empty folder cleanup, APK version comparison, conflict choices and customizable home.</string>
+    <string name="history_stable131">At that release: cloud accounts, browser receiving, encrypted RAR and deletion options. Cloud accounts were later temporarily disabled.</string>
+    <string name="history_stable130">Nearby device transfer, QR codes, app backups and in-app updates.</string>
+    <string name="history_stable120">Installed apps screen, APK saving and sharing.</string>
 </resources>

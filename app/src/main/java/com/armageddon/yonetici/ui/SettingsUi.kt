@@ -186,7 +186,7 @@ fun SettingsScreen(vm: Vm) {
                     ModernSettingRow(Icons.Outlined.Notifications, stringResource(R.string.update_auto), sub = stringResource(if (BuildConfig.TEST_CHANNEL) R.string.test_update_auto_sub else R.string.update_auto_sub), onClick = { vm.prefs.update { it.copy(updates = !it.updates) }; vm.app.updater.schedule() }) { Toggle(s.updates) }
                     ModernSettingRow(Icons.Outlined.SystemUpdate, stringResource(R.string.update_check), if (checking) "…" else "v" + BuildConfig.VERSION_NAME, onClick = { if (!checking) { checking = true; scope.launch { runCatching { withContext(Dispatchers.IO) { vm.app.updater.check() } }.onSuccess { if (it == null) vm.ops.say(latest) else vm.updateOpen = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; checking = false } } })
                 }
-                if (BuildConfig.TEST_CHANNEL) ModernSettingRow(Icons.Outlined.History, stringResource(R.string.release_history), sub = "v" + BuildConfig.VERSION_NAME, onClick = { pick = "versions" })
+                ModernSettingRow(Icons.Outlined.History, stringResource(R.string.release_history), sub = "v" + BuildConfig.VERSION_NAME, onClick = { pick = "versions" })
                 ModernSettingRow(Icons.Outlined.Info, stringResource(R.string.about), onClick = { vm.open(Screen.About) })
             }
         }

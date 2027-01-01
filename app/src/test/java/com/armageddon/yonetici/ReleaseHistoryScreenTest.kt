@@ -49,7 +49,7 @@ class ReleaseHistoryScreenTest {
     }
 
     @Test fun notesShowOnceAfterIdleAndPersistDismissal() {
-        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE in listOf(12, 13))
+        assumeTrue(if (BuildConfig.TEST_CHANNEL) BuildConfig.VERSION_CODE in listOf(12, 13) else BuildConfig.VERSION_CODE == 10)
         val prefs = app.getSharedPreferences("release_history", 0)
         prefs.edit().putInt("last_seen_code", BuildConfig.VERSION_CODE - 1).commit()
         val vm = Vm(app)
@@ -68,7 +68,7 @@ class ReleaseHistoryScreenTest {
 
     @Test @Config(qualifiers = "tr-w960dp-h540dp-land-television-xhdpi")
     fun tvNotesStayInTheSameFocusTreeAndCanBeDismissed() {
-        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE in listOf(12, 13))
+        assumeTrue(if (BuildConfig.TEST_CHANNEL) BuildConfig.VERSION_CODE in listOf(12, 13) else BuildConfig.VERSION_CODE == 10)
         val prefs = app.getSharedPreferences("release_history", 0)
         prefs.edit().putInt("last_seen_code", BuildConfig.VERSION_CODE - 1).commit()
         val vm = Vm(app)
@@ -90,7 +90,7 @@ class ReleaseHistoryScreenTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
             rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty()
         }
-        repeat(12) {
+        repeat(24) {
             if (rule.onAllNodes(isOkFocused).fetchSemanticsNodes().isEmpty()) {
                 rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
                 rule.waitForIdle()
@@ -103,12 +103,20 @@ class ReleaseHistoryScreenTest {
         rule.runOnIdle { assertEquals(BuildConfig.VERSION_CODE, prefs.getInt("last_seen_code", 0)) }
     }
 
-    @Test fun historyCanBeOpenedAgainWithBothTestReleases() {
-        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE in listOf(12, 13))
+    @Test fun historyCanBeOpenedAgainWithOwnChannelReleases() {
+        assumeTrue(if (BuildConfig.TEST_CHANNEL) BuildConfig.VERSION_CODE in listOf(12, 13) else BuildConfig.VERSION_CODE == 10)
         rule.setContent { ArmageddonTheme(true) { ReleaseHistoryBox({}) } }
         rule.onNodeWithText("Sürüm geçmişi").assertExists()
         rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertExists()
-        rule.onNodeWithText("v1.3.3-test.3").performScrollTo().assertExists()
-        rule.onNodeWithText("v1.3.3-test.2").performScrollTo().assertExists()
+        if (BuildConfig.TEST_CHANNEL) {
+            rule.onNodeWithText("v1.3.3-test.3").performScrollTo().assertExists()
+            rule.onNodeWithText("v1.3.3-test.2").performScrollTo().assertExists()
+        } else {
+            rule.onNodeWithText("v1.3.2").performScrollTo().assertExists()
+            rule.onNodeWithText("v1.3.1").performScrollTo().assertExists()
+            rule.onNodeWithText("v1.3.0").performScrollTo().assertExists()
+            rule.onNodeWithText("v1.2.0").performScrollTo().assertExists()
+            rule.onNodeWithText("v1.3.3-test.3").assertDoesNotExist()
+        }
     }
 }

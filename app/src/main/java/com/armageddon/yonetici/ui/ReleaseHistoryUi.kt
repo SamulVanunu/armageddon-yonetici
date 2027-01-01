@@ -37,13 +37,12 @@ import com.armageddon.yonetici.BuildConfig
 import com.armageddon.yonetici.R
 import com.armageddon.yonetici.data.ReleaseHistory
 
-/** Only auto-open on an idle, unlocked home screen, once per installed TEST release. */
+/** Only auto-open on an idle, unlocked home screen, once per installed release of either channel. */
 @Composable
 internal fun WhatsNew(vm: Vm, idle: Boolean) {
-    if (!BuildConfig.TEST_CHANNEL) return
     val prefs = remember { vm.app.getSharedPreferences("release_history", 0) }
     var lastSeen by remember { mutableStateOf(prefs.getInt("last_seen_code", 0)) }
-    if (!idle || !ReleaseHistory.shouldShow(true, BuildConfig.VERSION_CODE, lastSeen)) return
+    if (!idle || !ReleaseHistory.shouldShow(BuildConfig.TEST_CHANNEL, BuildConfig.VERSION_CODE, lastSeen)) return
     val close: () -> Unit = {
         lastSeen = maxOf(lastSeen, BuildConfig.VERSION_CODE)
         prefs.edit().putInt("last_seen_code", lastSeen).apply()
@@ -57,7 +56,7 @@ internal fun ReleaseHistoryBox(close: () -> Unit, latestOnly: Boolean = false) {
         .let { if (latestOnly) it.take(1) else it }
     val title = stringResource(if (latestOnly) R.string.whats_new else R.string.release_history)
     val body: @Composable ColumnScope.() -> Unit = {
-        Text(stringResource(R.string.history_channel_notice), color = ak.dim, fontSize = 13.sp, lineHeight = 18.sp)
+        Text(stringResource(if (BuildConfig.TEST_CHANNEL) R.string.history_channel_notice else R.string.history_stable_notice), color = ak.dim, fontSize = 13.sp, lineHeight = 18.sp)
         if (notes.isEmpty()) Text(stringResource(R.string.history_empty), Modifier.padding(top = 12.dp))
         notes.forEach { note ->
             Card(Modifier.fillMaxWidth().padding(top = 12.dp)) {

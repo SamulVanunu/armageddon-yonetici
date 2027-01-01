@@ -23,4 +23,14 @@
     <string name="history_test3_order">PDF sayfalarını küçük önizlemelerle seçme, sürükleyerek ya da tuşlarla sıralama.</string>
     <string name="history_test3_search">Desteklenen PDF belgelerinde metin arama; taranmış görsellere OCR uygulanmaz.</string>
     <string name="history_test3_quality">Desteklenen PDF sayfa işlemlerinde metin ve grafikleri görsele çevirmeden koruma; gelişmiş belge özellikleri desteklenmeyebilir.</string>
+    <string name="history_stable_notice">Kararlı sürüm. Bu notlar çevrimdışı okunabilir; eski sürümlerdeki özellikler daha sonra değişmiş olabilir.</string>
+    <string name="history_stable133_files">Modern dosya menüleri, çift panel, güvenli toplu adlandırma, SHA-256 karşılaştırma ve yerel işlem geçmişi.</string>
+    <string name="history_stable133_delete">Yeni kurulumlarda silme onayı açık; mevcut tercih korunur. Kalıcı silme açık seçim gerektirir.</string>
+    <string name="history_stable133_pdf">PDF görüntüleme, fotoğraf/kamera/metinden oluşturma, güvenli kaydetme ve farklı kaydetme, bölme ve birleştirme.</string>
+    <string name="history_stable133_player">Video ve müzik oynatıcıda modern kontroller, kilit, altyazı, tekrar ve uyku zamanlayıcısı; hata ve yeniden deneme seçenekleri.</string>
+    <string name="history_stable133_history">Sürüm geçmişi ve açılışta Neler yeni? ekranı. VirusTotal bağlantısı yalnız mevcut raporu gösterir.</string>
+    <string name="history_stable132">Açılış ekranı, boş klasör temizliği, APK sürüm karşılaştırması, dosya çakışma seçenekleri ve ana ekran düzeni.</string>
+    <string name="history_stable131">O sürümde bulut hesapları, tarayıcıdan alma, parolalı RAR ve silme seçenekleri geliştirildi. Bulut hesapları sonraki sürümlerde geçici olarak kapatıldı.</string>
+    <string name="history_stable130">Yakındaki cihazlarla dosya aktarımı, karekod, uygulama yedeği ve uygulama içi güncelleme.</string>
+    <string name="history_stable120">Yüklü uygulamalar ekranı, APK kaydetme ve paylaşma.</string>
 </resources>

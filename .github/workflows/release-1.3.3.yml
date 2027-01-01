@@ -1,0 +1,128 @@
+name: Verified release 1.3.3
+
+on:
+  push:
+    branches: ['release/1.3.3', main]
+    paths:
+      - '.github/workflows/release-1.3.3.yml'
+      - 'app/**'
+      - 'surumler/1.3.3.md'
+
+concurrency:
+  group: verified-release-133-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/release/1.3.3'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test and build signed candidate
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f armageddon-yukleme.jks keystore.properties' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > armageddon-yukleme.jks
+          test -s armageddon-yukleme.jks
+          printf 'storeFile=armageddon-yukleme.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
+      - name: Verify original signing identity, package, version and APK metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p old release-out
+          gh release download v1.3.2 --repo "$GITHUB_REPOSITORY" --pattern 'Armageddon-Yonetici-1.3.2.apk' --dir old
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          OLD=old/Armageddon-Yonetici-1.3.2.apk
+          NEW=app/build/outputs/apk/release/app-release.apk
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          "${BT}apksigner" verify --verbose --print-certs "$OLD" > old-cert.txt
+          "${BT}apksigner" verify --verbose --print-certs "$NEW" > new-cert.txt
+          # Build-tools versions report signers either as "Signer #1" or "V2 Signer:".
+          # All schemes must resolve to exactly one identical historical certificate.
+          cert_digest() {
+            sed -nE 's/^(Signer #[0-9]+|V[1-4] Signer( #[0-9]+)?):? certificate SHA-256 digest: ([0-9A-Fa-f]{64})$/\3/p' "$1" | tr '[:upper:]' '[:lower:]' | sort -u
+          }
+          old_cert=$(cert_digest old-cert.txt)
+          new_cert=$(cert_digest new-cert.txt)
+          printf 'Old APK signer: %s\nNew APK signer: %s\n' "$old_cert" "$new_cert"
+          [[ "$old_cert" =~ ^[0-9a-f]{64}$ ]] || { echo 'Could not establish unique historical APK signer'; exit 1; }
+          [[ "$new_cert" =~ ^[0-9a-f]{64}$ ]] || { echo 'Could not establish unique candidate APK signer'; exit 1; }
+          test "$old_cert" = '0db2e5875245bced472cdfcb4a7cc10ce05c743572034ccafa4edfbac7cab48f'
+          test "$old_cert" = "$new_cert" || { echo 'APK signing certificate mismatch'; exit 1; }
+          "${BT}aapt" dump badging "$OLD" > old-badging.txt
+          "${BT}aapt" dump badging "$NEW" > new-badging.txt
+          sed -n '1p' old-badging.txt
+          sed -n '1p' new-badging.txt
+          grep -q "^package: name='com.armageddon.yonetici' versionCode='9' versionName='1.3.2'" old-badging.txt
+          grep -q "^package: name='com.armageddon.yonetici' versionCode='10' versionName='1.3.3'" new-badging.txt
+          grep -q "^sdkVersion:'24'" new-badging.txt
+          grep -q "^targetSdkVersion:'36'" new-badging.txt
+          "${BT}aapt" dump xmltree "$NEW" AndroidManifest.xml > new-manifest.txt
+          if grep -qi 'shizuku\|wirelesspreview\|debuggable.*0xffffffff' new-manifest.txt; then echo 'Unexpected preview manifest'; exit 1; fi
+          if unzip -Z1 "$NEW" | grep -Ei 'libspake2|libconscrypt_jni|shizuku|libadb'; then echo 'Unexpected preview library'; exit 1; fi
+          grep -Fx 'Number of signers: 1' new-cert.txt
+          "${BT}zipalign" -c -P 16 4 "$NEW"
+          jarsigner -verify "$AAB"
+          aab_cert=$(LC_ALL=C keytool -printcert -jarfile "$AAB" | sed -n 's/^[[:space:]]*SHA256: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          printf 'AAB signer: %s\n' "$aab_cert"
+          test "$aab_cert" = "$new_cert" || { echo 'AAB signer mismatch'; exit 1; }
+          cp "$NEW" release-out/Armageddon-Yonetici-1.3.3.apk
+          cp "$NEW" release-out/Armageddon-Yonetici.apk
+          cp "$AAB" release-out/Armageddon-Yonetici-1.3.3.aab
+          cp surumler/1.3.3.md release-out/RELEASE_NOTES.md
+          cp old-cert.txt new-cert.txt old-badging.txt new-badging.txt release-out/
+          printf '%s\n' "$GITHUB_SHA" > release-out/COMMIT_SHA
+          cd release-out
+          cmp Armageddon-Yonetici-1.3.3.apk Armageddon-Yonetici.apk
+          sha256sum Armageddon-Yonetici-1.3.3.apk Armageddon-Yonetici.apk Armageddon-Yonetici-1.3.3.aab RELEASE_NOTES.md COMMIT_SHA > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-1.3.3
+          path: release-out/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Publish only the tested, immutable candidate for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v1.3.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo 'v1.3.3 already exists; no changes.'
+            exit 0
+          fi
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow release-1.3.3.yml --branch release/1.3.3 --commit "$GITHUB_SHA" --status success --json databaseId --jq '.[0].databaseId')
+          test -n "$run" && test "$run" != null
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name signed-1.3.3 --dir release-out
+          cd release-out
+          sha256sum -c SHA256SUMS
+          test "$(cat COMMIT_SHA)" = "$GITHUB_SHA"
+          cmp Armageddon-Yonetici-1.3.3.apk Armageddon-Yonetici.apk
+          gh release create v1.3.3 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "Armageddon Yönetici 1.3.3" --notes-file RELEASE_NOTES.md Armageddon-Yonetici-1.3.3.apk Armageddon-Yonetici.apk Armageddon-Yonetici-1.3.3.aab SHA256SUMS

@@ -10,7 +10,9 @@ class ReleaseHistoryTest {
         assertEquals(listOf(13, 12, 11), ReleaseHistory.entries(true, 13).map { it.code })
         assertEquals(listOf(12, 11), ReleaseHistory.entries(true, 12).map { it.code })
         assertEquals(listOf(11), ReleaseHistory.entries(true, 11).map { it.code })
-        assertTrue(ReleaseHistory.entries(false, 12).isEmpty())
+        assertEquals(listOf(10, 9, 7, 6, 5), ReleaseHistory.entries(false, 10).map { it.code })
+        assertEquals(listOf(9, 7, 6, 5), ReleaseHistory.entries(false, 9).map { it.code })
+        assertEquals(listOf(10, 9, 7, 6, 5), ReleaseHistory.entries(false, 13).map { it.code })
         assertTrue(ReleaseHistory.entries(true, 10).isEmpty())
     }
 
@@ -20,6 +22,9 @@ class ReleaseHistoryTest {
         assertFalse(ReleaseHistory.shouldShow(true, 12, 12))
         assertFalse(ReleaseHistory.shouldShow(true, 11, 12))
         assertFalse(ReleaseHistory.shouldShow(false, 12, 0))
+        assertTrue(ReleaseHistory.shouldShow(false, 10, 9))
+        assertFalse(ReleaseHistory.shouldShow(false, 10, 10))
+        assertFalse(ReleaseHistory.shouldShow(false, 9, 10))
         assertTrue(ReleaseHistory.shouldShow(true, 13, 12))
         assertFalse(ReleaseHistory.shouldShow(true, 13, 13))
         assertFalse(ReleaseHistory.shouldShow(true, 14, 13))
