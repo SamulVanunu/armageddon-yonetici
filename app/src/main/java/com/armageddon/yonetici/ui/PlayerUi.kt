@@ -199,7 +199,7 @@ class PlayAct(val toggle: () -> Unit, val seek: (Long) -> Unit, val go: (Int) ->
 fun PlayerScreen(vm: Vm, s: Screen.Player) {
     val c = LocalContext.current; val a = remember { Bio.activity(c) }
     val tv = LocalTv.current; val watch = vm.app.watch
-    val st = remember(s.paths, s.secure) { PlayState().apply { index = s.index; names = s.paths.map { File(it).name }; name = names[s.index]; audioOnly = kindOf(name) == Kind.AUDIO; options = PlayerOptions.load(c) } }
+    val st = remember(s.paths, s.secure, s.index, s.fromCategory) { PlayState().apply { index = s.index; names = s.paths.map { File(it).name }; name = names[s.index]; audioOnly = kindOf(name) == Kind.AUDIO; options = PlayerOptions.load(c) } }
     val player = remember(st) { ExoPlayer.Builder(c, DefaultRenderersFactory(c).setEnableDecoderFallback(true)).setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true).build() }
     val scope = rememberCoroutineScope()
     val subtitleDir = remember(player) { File(c.cacheDir, "player_subtitles/" + UUID.randomUUID()) }
@@ -207,6 +207,9 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
     val manual = remember(player) { mutableMapOf<Int, Pair<UserSubtitle, Long>>() }
     val manualFiles = remember(player) { mutableMapOf<Int, File>() }
     var baseItems by remember(player) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    // Only the active video needs a sidecar scan. A category may contain thousands
+    // of files from many directories; never inspect all those folders on tap.
+    val autoPrepared = remember(player) { mutableSetOf<Int>() }
     var subtitleJob by remember(player) { mutableStateOf<Job?>(null) }
     var pendingLabel by remember(player) { mutableStateOf<String?>(null) }
     var pickerIndex by remember(player) { mutableIntStateOf(-1) }
@@ -316,8 +319,15 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
             st.loading = true
             if (baseItems.isEmpty()) {
                 val index = st.index
-                val l = withContext(Dispatchers.IO) { s.paths.map { mediaItem(c, it, !s.secure) } }
+                val l = withContext(Dispatchers.IO) {
+                    val context = currentCoroutineContext()
+                    preparePlayerQueue(s.paths, index, !s.secure && !s.fromCategory) { path, discover ->
+                        context.ensureActive()
+                        mediaItem(c, path, discover)
+                    }
+                }
                 val at = saved(index)
+                if (s.secure || !s.fromCategory) autoPrepared.add(index)
                 player.setMediaItems(l, index, at)
                 baseItems = l
                 if (at > 0) st.resumed = at
@@ -328,6 +338,36 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { fail(if (e is java.io.IOException || e is SecurityException) "ERROR_CODE_IO_FILE_NOT_FOUND_OR_DENIED" else "ERROR_CODE_LOCAL_PREPARATION_FAILED") }
         finally { player.removeListener(listener) }
+    }
+    // Enrich a newly selected video only when it becomes current; this does not
+    // delay first playback or read unrelated subtitle files. Never replace an item
+    // after the user moves on, while a manual subtitle is being installed, or in
+    // a secure session. The un-enriched media item stays playable on failure.
+    LaunchedEffect(player, st.index, baseItems.isNotEmpty(), st.subtitleBusy, st.error, restart) {
+        val i = st.index
+        if (s.secure || st.error || st.subtitleBusy || i !in baseItems.indices ||
+            i in autoPrepared || !isVideo(i) || manual.containsKey(i)) return@LaunchedEffect
+        val enriched = try {
+            withContext(Dispatchers.IO) { mediaItem(c, s.paths[i], true) }
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { null }
+        currentCoroutineContext().ensureActive()
+        if (st.index != i || player.currentMediaItemIndex != i || st.error ||
+            player.playbackState == Player.STATE_ENDED ||
+            st.subtitleBusy || manual.containsKey(i)) return@LaunchedEffect
+        autoPrepared.add(i)
+        if (enriched == null || enriched.localConfiguration?.subtitleConfigurations.isNullOrEmpty()) return@LaunchedEffect
+        val position = player.currentPosition
+        val wasPlaying = player.playWhenReady
+        // A failure to attach an optional sidecar must not close the player.
+        try {
+            player.replaceMediaItem(i, enriched)
+            baseItems = baseItems.toMutableList().also { it[i] = enriched }
+            player.seekTo(i, position)
+            player.playWhenReady = wasPlaying
+        } catch (_: Exception) {
+            // The ordinary URI remains usable; manual subtitle selection is still available.
+        }
     }
     // Detect the specific case where audio/clock runs but the selected video surface never receives a frame.
     LaunchedEffect(player, st.index, st.playing, videoSelected, firstFrame, st.error) {

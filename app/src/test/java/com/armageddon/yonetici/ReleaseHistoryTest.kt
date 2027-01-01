@@ -7,6 +7,7 @@ import org.junit.Test
 
 class ReleaseHistoryTest {
     @Test fun notesTrackInstalledTestVersion() {
+        assertEquals(listOf(13, 12, 11), ReleaseHistory.entries(true, 13).map { it.code })
         assertEquals(listOf(12, 11), ReleaseHistory.entries(true, 12).map { it.code })
         assertEquals(listOf(11), ReleaseHistory.entries(true, 11).map { it.code })
         assertTrue(ReleaseHistory.entries(false, 12).isEmpty())
@@ -19,7 +20,9 @@ class ReleaseHistoryTest {
         assertFalse(ReleaseHistory.shouldShow(true, 12, 12))
         assertFalse(ReleaseHistory.shouldShow(true, 11, 12))
         assertFalse(ReleaseHistory.shouldShow(false, 12, 0))
-        assertFalse(ReleaseHistory.shouldShow(true, 13, 12))
+        assertTrue(ReleaseHistory.shouldShow(true, 13, 12))
+        assertFalse(ReleaseHistory.shouldShow(true, 13, 13))
+        assertFalse(ReleaseHistory.shouldShow(true, 14, 13))
     }
 
     @Test fun reportUrlOnlyAcceptsFingerprintNotFileOrArbitraryAddress() {

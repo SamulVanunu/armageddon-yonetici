@@ -9,12 +9,14 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.extractor.DefaultExtractorInput
 import androidx.media3.extractor.mp4.Mp4Extractor
+import com.armageddon.yonetici.data.Category
 import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.Kind
 import com.armageddon.yonetici.ui.Screen
 import com.armageddon.yonetici.ui.Vm
 import com.armageddon.yonetici.ui.mediaItem
 import com.armageddon.yonetici.ui.playerExternalIntent
+import com.armageddon.yonetici.ui.preparePlayerQueue
 import com.armageddon.yonetici.ui.uriOf
 import org.junit.Assert.*
 import org.junit.Test
@@ -103,4 +105,48 @@ class LocalVideoEntryTest {
         assertEquals(listOf(first.path, second.path), screen.paths)
         assertEquals(1, screen.index)
     }
+    @Test fun categoryQueueKeepsTappedVideoAndDefersAllSidecarDiscovery() {
+        val folder = File(app.cacheDir, "category-video-entry").apply { mkdirs() }
+        val source = requireNotNull(javaClass.getResourceAsStream("/local-video-h264.mp4")).use { it.readBytes() }
+        val selected = FileItem.from(File(folder, "selected.MP4").apply { writeBytes(source) })
+        // A broad category is not the same as a single folder: sibling entries can
+        // refer to unavailable storage and thousands of other directories.
+        val entries = List(5000) { n ->
+            if (n == 3217) selected else FileItem("/missing-category-$n/clip.mp4", "clip.mp4", false, 1L, 0L)
+        }
+        val vm = Vm(app)
+        vm.open(Screen.Files(Category.VIDEOS))
+        assertTrue(vm.view(selected, entries))
+        val screen = vm.screen as Screen.Player
+        assertTrue(screen.fromCategory)
+        assertEquals(3217, screen.index)
+        val builds = mutableListOf<Pair<String, Boolean>>()
+        val queue = preparePlayerQueue(screen.paths, screen.index, !screen.secure && !screen.fromCategory) { path, subtitles ->
+            builds.add(path to subtitles)
+            mediaItem(app, path, subtitles)
+        }
+        assertEquals(5000, queue.size)
+        assertEquals(selected.path to false, builds.first())
+        assertEquals(0, builds.count { it.second })
+        val uri = requireNotNull(queue[screen.index].localConfiguration).uri
+        assertEquals(Uri.fromFile(selected.file), uri)
+        // Optional sidecar discovery is a separate step for the selected item.
+        // No reads of distant/missing sibling folders are required to open it.
+        File(folder, "selected.tr.srt").writeText("1\n00:00:00,000 --> 00:00:01,000\nFixture\n")
+        assertTrue(queue[screen.index].localConfiguration!!.subtitleConfigurations.isEmpty())
+        assertEquals(1, mediaItem(app, selected.path, true).localConfiguration!!.subtitleConfigurations.size)
+        val ds = FileDataSource()
+        try {
+            val length = ds.open(DataSpec.Builder().setUri(uri).build())
+            assertEquals(source.size.toLong(), length)
+            val extractor = Mp4Extractor()
+            try { assertTrue(extractor.sniff(DefaultExtractorInput(ds, 0L, length))) }
+            finally { extractor.release() }
+        } finally { ds.close() }
+        vm.back()
+        vm.openFolder(folder.path)
+        assertTrue(vm.view(selected, listOf(selected)))
+        assertFalse((vm.screen as Screen.Player).fromCategory)
+    }
+
 }

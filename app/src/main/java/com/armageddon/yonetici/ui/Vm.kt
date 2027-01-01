@@ -66,7 +66,8 @@ sealed interface Screen {
     data object Network : Screen
     data class Remote(val server: Server) : Screen
     data class Images(val paths: List<String>, val index: Int, val secure: Boolean = false) : Screen
-    data class Player(val paths: List<String>, val index: Int, val secure: Boolean = false) : Screen
+    data class Player(val paths: List<String>, val index: Int, val secure: Boolean = false,
+        val fromCategory: Boolean = false) : Screen
     data class Pdf(val path: String, val secure: Boolean = false) : Screen
     data class Text(val path: String, val secure: Boolean = false) : Screen
     data class Arc(val path: String) : Screen
@@ -543,7 +544,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
         val i = same.indexOf(item.path).coerceAtLeast(0)
         when (item.kind) {
             Kind.IMAGE -> open(Screen.Images(same, i))
-            Kind.VIDEO, Kind.AUDIO -> open(Screen.Player(same, i))
+            Kind.VIDEO, Kind.AUDIO -> open(Screen.Player(same, i, fromCategory = screen is Screen.Files))
             Kind.PDF -> open(Screen.Pdf(item.path))
             Kind.TEXT -> open(Screen.Text(item.path))
             Kind.ZIP -> if (Archives.canOpen(item.name)) open(Screen.Arc(item.path)) else return false

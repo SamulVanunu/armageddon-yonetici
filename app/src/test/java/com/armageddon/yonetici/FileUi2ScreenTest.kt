@@ -8,6 +8,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import com.armageddon.yonetici.data.*
 import com.armageddon.yonetici.ui.*
 import kotlinx.coroutines.CompletableDeferred
@@ -127,4 +129,37 @@ class FileUi2ScreenTest {
             assertEquals("sample", sample.readText())
         }
     }
+    private fun clickCategoryVideo(grid: Boolean) {
+        val folder = File(root, "Movies").apply { mkdirs() }
+        val sample = File(folder, "category-video.mp4").apply {
+            writeBytes(requireNotNull(javaClass.getResourceAsStream("/local-video-h264.mp4")).use { it.readBytes() })
+        }
+        val second = File(root, "Download/other.mp4").apply {
+            parentFile!!.mkdirs(); writeBytes(byteArrayOf(1))
+        }
+        val items = listOf(FileItem.from(sample), FileItem.from(second))
+        vm.prefs.update { it.copy(grid = grid) }
+        vm.open(Screen.Files(Category.VIDEOS))
+        rule.setContent {
+            CompositionLocalProvider(LocalFileMenu provides FileMenu({ f, all ->
+                assertTrue(vm.view(f, all))
+            }, {})) {
+                ArmageddonTheme(true) {
+                    FilesScreen(vm, "Videolar", Category.VIDEOS, true, null) { items }
+                }
+            }
+        }
+        until { hasText(sample.name) }
+        rule.onNodeWithText(sample.name).performTouchInput { click() }
+        rule.runOnIdle {
+            val player = vm.screen as Screen.Player
+            assertEquals(sample.path, player.paths[player.index])
+            assertTrue(player.fromCategory)
+            assertEquals(items.map { it.path }, player.paths)
+        }
+    }
+
+    @Test fun categoryVideoListTapRoutesToSelectedPlayer() = clickCategoryVideo(false)
+    @Test fun categoryVideoGridTapRoutesToSelectedPlayer() = clickCategoryVideo(true)
+
 }

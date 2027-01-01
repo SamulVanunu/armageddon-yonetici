@@ -5,6 +5,8 @@
     <string name="history_channel_notice">TEST kanalı. Kararlı sürüm ayrıdır. Bu notlar çevrimdışı da okunabilir.</string>
     <string name="history_installed">Yüklü sürüm</string>
     <string name="history_empty">Bu sürüm için not bulunamadı.</string>
+    <string name="history_test4_category_video">Kategorilerde seçilen video öncelikli açılır; diğer dosyaların altyazıları önceden taranmaz.</string>
+    <string name="history_test4_apk_report">VirusTotal raporu bulunamadığında bunun ne anlama geldiği daha açık anlatılır.</string>
     <string name="history_test3_player">Yerel video açma, oynatma hata mesajları, yeniden deneme ve harici oynatıcı seçeneği iyileştirildi.</string>
     <string name="history_test3_pdf">PDF kaydetme ve farklı kaydetme iyileştirildi; gereksiz çıktı dosyaları azaltıldı.</string>
     <string name="history_test3_trash">Çöp kutusunda öğe sayısı ve toplam boyut gösterilir; boş ana sayfa kartı gizlenir.</string>
@@ -14,7 +16,7 @@
     <string name="history_test2_tools">PDF araçları, video ve müzik oynatıcı kontrolleri ve yedekleme ilerlemesi iyileştirildi.</string>
     <string name="history_test2_updater">Kendi imzalı güncellemeleri olan ayrı TEST uygulaması.</string>
     <string name="apk_report_title">APK güvenlik raporu</string>
-    <string name="apk_report_notice">İsteğe bağlı: tarayıcıda SHA-256 ile mevcut VirusTotal raporunu aç. Dosya değil, parmak izi VirusTotal ile paylaşılır. Rapor bulunmaması veya temiz sonuç güvenlik garantisi değildir. Özel ya da gizli APK dosyalarını sorgulama.</string>
+    <string name="apk_report_notice">İsteğe bağlı: tarayıcıda SHA-256 ile mevcut VirusTotal raporunu aç. Dosya değil, parmak izi VirusTotal ile paylaşılır. Item not found: Bu parmak izi için mevcut rapor bulunmayabilir. Bu, dosyanın zararlı veya güvenli olduğu anlamına gelmez. Temiz sonuç da güvenlik garantisi değildir. Özel ya da gizli APK dosyalarını sorgulama.</string>
     <string name="apk_report_open">VirusTotal raporunu görüntüle</string>
     <string name="apk_report_failed">Dosyanın parmak izi hesaplanamadı. Rapor açılmadı.</string>
     <string name="apk_report_no_browser">Raporu açacak tarayıcı bulunamadı.</string>

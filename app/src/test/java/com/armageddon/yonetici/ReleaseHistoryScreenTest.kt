@@ -49,28 +49,28 @@ class ReleaseHistoryScreenTest {
     }
 
     @Test fun notesShowOnceAfterIdleAndPersistDismissal() {
-        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE == 12)
+        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE in listOf(12, 13))
         val prefs = app.getSharedPreferences("release_history", 0)
-        prefs.edit().putInt("last_seen_code", 11).commit()
+        prefs.edit().putInt("last_seen_code", BuildConfig.VERSION_CODE - 1).commit()
         val vm = Vm(app)
         val idle = mutableStateOf(false)
         rule.setContent { ArmageddonTheme(true) { Box(Modifier.fillMaxSize()) { WhatsNew(vm, idle.value) } } }
         rule.onNodeWithText("Neler yeni?").assertDoesNotExist()
         rule.runOnIdle { idle.value = true }
         rule.onNodeWithText("Neler yeni?").assertExists()
-        rule.onNodeWithText("v1.3.3-test.3").assertExists()
+        rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertExists()
         rule.onNodeWithText(app.getString(R.string.ok)).performClick()
         rule.onNodeWithText("Neler yeni?").assertDoesNotExist()
-        rule.runOnIdle { assertEquals(12, prefs.getInt("last_seen_code", 0)); idle.value = false }
+        rule.runOnIdle { assertEquals(BuildConfig.VERSION_CODE, prefs.getInt("last_seen_code", 0)); idle.value = false }
         rule.runOnIdle { idle.value = true }
         rule.onNodeWithText("Neler yeni?").assertDoesNotExist()
     }
 
     @Test @Config(qualifiers = "tr-w960dp-h540dp-land-television-xhdpi")
     fun tvNotesStayInTheSameFocusTreeAndCanBeDismissed() {
-        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE == 12)
+        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE in listOf(12, 13))
         val prefs = app.getSharedPreferences("release_history", 0)
-        prefs.edit().putInt("last_seen_code", 11).commit()
+        prefs.edit().putInt("last_seen_code", BuildConfig.VERSION_CODE - 1).commit()
         val vm = Vm(app)
         val remoteMode = object : androidx.compose.ui.input.InputModeManager {
             override val inputMode = androidx.compose.ui.input.InputMode.Keyboard
@@ -100,14 +100,15 @@ class ReleaseHistoryScreenTest {
         rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionCenter) }
         rule.waitForIdle()
         rule.onNodeWithText("Neler yeni?").assertDoesNotExist()
-        rule.runOnIdle { assertEquals(12, prefs.getInt("last_seen_code", 0)) }
+        rule.runOnIdle { assertEquals(BuildConfig.VERSION_CODE, prefs.getInt("last_seen_code", 0)) }
     }
 
     @Test fun historyCanBeOpenedAgainWithBothTestReleases() {
-        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE == 12)
+        assumeTrue(BuildConfig.TEST_CHANNEL && BuildConfig.VERSION_CODE in listOf(12, 13))
         rule.setContent { ArmageddonTheme(true) { ReleaseHistoryBox({}) } }
         rule.onNodeWithText("Sürüm geçmişi").assertExists()
-        rule.onNodeWithText("v1.3.3-test.3").assertExists()
+        rule.onNodeWithText("v" + BuildConfig.VERSION_NAME).assertExists()
+        rule.onNodeWithText("v1.3.3-test.3").performScrollTo().assertExists()
         rule.onNodeWithText("v1.3.3-test.2").performScrollTo().assertExists()
     }
 }

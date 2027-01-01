@@ -5,6 +5,8 @@
     <string name="history_channel_notice">TEST channel. Stable releases are separate. These notes are available offline.</string>
     <string name="history_installed">Installed version</string>
     <string name="history_empty">No release notes for this version.</string>
+    <string name="history_test4_category_video">Open the selected category video first without scanning subtitle files for the entire playlist.</string>
+    <string name="history_test4_apk_report">Clarified what it means if an existing VirusTotal report is not found.</string>
     <string name="history_test3_player">Improved local video opening, playback error messages, retry and external player fallback.</string>
     <string name="history_test3_pdf">Improved PDF saving and saving copies; fewer unnecessary output files.</string>
     <string name="history_test3_trash">Trash displays item count and total size; an empty home card is hidden.</string>
@@ -14,7 +16,7 @@
     <string name="history_test2_tools">PDF tools, video and audio player controls, and backup progress improvements.</string>
     <string name="history_test2_updater">Separate TEST app with its own signed updates.</string>
     <string name="apk_report_title">APK security report</string>
-    <string name="apk_report_notice">Optional: open an existing VirusTotal report by SHA-256 in your browser. This shares the file fingerprint with VirusTotal, not the file itself. A missing or clean report is not a guarantee of safety. Do not query private or confidential APKs.</string>
+    <string name="apk_report_notice">Optional: open an existing VirusTotal report by SHA-256 in your browser. This shares the file fingerprint with VirusTotal, not the file itself. Item not found: There may be no existing report for this fingerprint. That does not mean the file is harmful or safe. A clean report is not a safety guarantee. Do not query private or confidential APKs.</string>
     <string name="apk_report_open">View VirusTotal report</string>
     <string name="apk_report_failed">The file fingerprint could not be calculated. The report was not opened.</string>
     <string name="apk_report_no_browser">No browser could open the report.</string>

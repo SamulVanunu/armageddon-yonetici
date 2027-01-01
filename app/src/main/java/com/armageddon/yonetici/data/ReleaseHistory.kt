@@ -7,6 +7,9 @@ internal data class ReleaseNote(val code: Int, val version: String, val changes:
 
 internal object ReleaseHistory {
     private val test = listOf(
+        ReleaseNote(13, "1.3.3-test.4", listOf(
+            R.string.history_test4_category_video, R.string.history_test4_apk_report
+        )),
         ReleaseNote(12, "1.3.3-test.3", listOf(
             R.string.history_test3_player, R.string.history_test3_pdf, R.string.history_test3_trash,
             R.string.history_test3_apk, R.string.history_test3_order, R.string.history_test3_search, R.string.history_test3_quality, R.string.history_test3_notes
