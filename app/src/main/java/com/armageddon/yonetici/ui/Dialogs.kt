@@ -1,6 +1,11 @@
 package com.armageddon.yonetici.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
@@ -86,6 +91,38 @@ fun Box2(title: String, onClose: () -> Unit, ok: @Composable () -> Unit, cancel:
     val okF = remember { FocusRequester() }
     val cancelF = remember { FocusRequester() }
     val tv = LocalTv.current
+    // On TV, keep destructive confirmations in the same focus tree as the player/browser.
+    // A separate platform dialog window can lose directional focus on some TV builds.
+    if (tv && focusCancel && cancel) {
+        BackHandler { onClose() }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .68f))
+                .pointerInput(Unit) { detectTapGestures { /* outside taps are blocked */ } })
+            androidx.compose.material3.Surface(
+                modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(18.dp)
+                    .focusProperties { onExit = { cancelFocusChange() } }.focusGroup(),
+                shape = RoundedCornerShape(22.dp), color = ak.card, contentColor = ak.text
+            ) {
+                Column(Modifier.padding(22.dp)) {
+                    Text(title, color = ak.text, fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 12.dp))
+                    Column(Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState()), content = body)
+                    Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        TextBtn(stringResource(R.string.cancel), onClose, modifier = Modifier.focusRequester(cancelF))
+                        Box(Modifier.padding(start = 10.dp).focusRequester(okF)) { ok() }
+                    }
+                }
+            }
+            LaunchedEffect(Unit) {
+                repeat(12) {
+                    kotlinx.coroutines.delay(60)
+                    if (runCatching { cancelF.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                }
+            }
+        }
+        return
+    }
     val down = if (first && LocalTv.current) Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Down) runCatching { okF.requestFocus() } } }.focusGroup() else Modifier
     AlertDialog(
         onClose, { Box(Modifier.focusRequester(okF)) { ok() } }, dismissButton = if (cancel) ({
@@ -180,7 +217,6 @@ fun Dialogs(vm: Vm) {
     val close = { vm.dialog = null }
     when (val d = vm.dialog) {
         null -> {}
-        is Dialog.BatchRename -> BatchRenameDialog(vm, d.items, close)
         is Dialog.Checksum -> ChecksumDialog(d.file, close)
         Dialog.PdfTools -> PdfToolsDialog(onClose = close)
         is Dialog.Rename -> NameDialog(stringResource(R.string.rename), d.item.name, !d.item.isDir, stringResource(R.string.save), d.item.file.parentFile, close) { vm.rename(d.item, it) }

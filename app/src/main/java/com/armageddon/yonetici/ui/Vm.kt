@@ -53,6 +53,7 @@ sealed interface Screen {
     data object Main : Screen
     data object Browser : Screen
     data class DualPane(val initial: String) : Screen
+    data class BatchRename(val items: List<FileItem>) : Screen
     data object OperationHistory : Screen
     data object Search : Screen
     data class Files(val cat: Category) : Screen
@@ -78,7 +79,6 @@ sealed interface Screen {
 
 sealed interface Dialog {
     data class Rename(val item: FileItem) : Dialog
-    data class BatchRename(val items: List<FileItem>) : Dialog
     data class Checksum(val file: File) : Dialog
     data object PdfTools : Dialog
     data class NewFolder(val dir: String) : Dialog

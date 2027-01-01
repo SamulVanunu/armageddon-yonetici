@@ -209,6 +209,7 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                 }
                 Screen.Browser -> BrowserScreen(vm)
                 is Screen.DualPane -> DualPaneScreen(vm, s.initial)
+                is Screen.BatchRename -> BatchRenameScreen(vm, s.items, { vm.back() })
                 Screen.OperationHistory -> OperationHistoryScreen(vm)
                 Screen.Search -> SearchScreen(vm)
                 is Screen.Files -> FilesScreen(vm, categoryName(s.cat), s.cat, s.cat != com.armageddon.yonetici.data.Category.LARGE, null) { vm.app.media.query(s.cat) }
