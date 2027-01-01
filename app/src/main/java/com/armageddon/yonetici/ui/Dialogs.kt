@@ -167,6 +167,8 @@ fun Dialogs(vm: Vm) {
     val close = { vm.dialog = null }
     when (val d = vm.dialog) {
         null -> {}
+        is Dialog.BatchRename -> BatchRenameDialog(vm, d.items, close)
+        is Dialog.Checksum -> ChecksumDialog(d.file, close)
         is Dialog.Rename -> NameDialog(stringResource(R.string.rename), d.item.name, !d.item.isDir, stringResource(R.string.save), d.item.file.parentFile, close) { vm.rename(d.item, it) }
         is Dialog.NewFolder -> NameDialog(stringResource(R.string.new_folder), "", false, stringResource(R.string.create), File(d.dir), close) { vm.create(d.dir, it, true) }
         is Dialog.NewFile -> NameDialog(stringResource(R.string.new_file), stringResource(R.string.new_file_name), true, stringResource(R.string.create), File(d.dir), close) { vm.create(d.dir, it, false) }

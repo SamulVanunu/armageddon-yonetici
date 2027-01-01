@@ -6,6 +6,9 @@ import android.media.MediaScannerConnection
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import com.armageddon.yonetici.R
+import com.armageddon.yonetici.data.HistoryKind
+import com.armageddon.yonetici.data.HistoryStatus
+import com.armageddon.yonetici.data.OperationHistory
 import com.armageddon.yonetici.data.AuthException
 import com.armageddon.yonetici.data.IntoItselfException
 import com.armageddon.yonetici.data.LockedRar
@@ -39,6 +42,7 @@ class Ops(private val app: App) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val state = MutableStateFlow<OpState?>(null)
     val messages = MutableSharedFlow<Msg>(extraBufferCapacity = 16)
+    val history = OperationHistory(app)
     /** Dosyalar değişince artar; açık listeler kendini yeniler. */
     val version = MutableStateFlow(0)
     /** Yazma izni bekleyen USB. İzin verilince işlem baştan çalışır. */
@@ -51,7 +55,7 @@ class Ops(private val app: App) {
     fun say(text: String, undo: (() -> Unit)? = null) { messages.tryEmit(Msg(text, undo = undo)) }
 
     /** [fail] true dönerse hata orada ele alınmıştır. */
-    fun <T> run(@StringRes title: Int, done: (T) -> Msg?, fail: ((Throwable) -> Boolean)? = null, canPause: Boolean = false, block: (Progress) -> T) {
+    fun <T> run(@StringRes title: Int, done: (T) -> Msg?, fail: ((Throwable) -> Boolean)? = null, canPause: Boolean = false, history: HistoryKind? = null, historyStatus: (T) -> HistoryStatus = { HistoryStatus.COMPLETED }, block: (Progress) -> T) {
         scope.launch {
             mutex.withLock {
                 val p = Progress { state.value = OpState(title, it.current, it.done, it.total, it.paused, it.bytesPerSecond(), canPause) }
@@ -64,11 +68,15 @@ class Ops(private val app: App) {
                 try {
                     val r = withContext(Dispatchers.IO) { block(p) }
                     done(r)?.let { messages.tryEmit(it) }
+                    history?.let { kind -> runCatching { this@Ops.history.append(kind, historyStatus(r)) } }
                 } catch (e: CancellationException) {
+                    history?.let { kind -> runCatching { this@Ops.history.append(kind, HistoryStatus.CANCELLED) } }
                     say(app.loc.getString(R.string.cancelled))
                 } catch (e: NeedUsbAccess) {
-                    usb.value = UsbRequest(e.root) { run(title, done, fail, canPause, block) }
+                    history?.let { kind -> runCatching { this@Ops.history.append(kind, HistoryStatus.PERMISSION) } }
+                    usb.value = UsbRequest(e.root) { run(title, done, fail, canPause, history, historyStatus, block) }
                 } catch (e: Throwable) {
+                    history?.let { kind -> runCatching { this@Ops.history.append(kind, HistoryStatus.FAILED) } }
                     if (fail?.invoke(e) != true) say(errorText(e))
                 } finally {
                     service.cancel()

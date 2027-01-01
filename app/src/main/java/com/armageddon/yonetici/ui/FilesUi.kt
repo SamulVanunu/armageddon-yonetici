@@ -156,7 +156,7 @@ fun SelectionBar(vm: Vm) {
         RowActionItem(Icons.Outlined.ContentCopy, stringResource(R.string.copy), any, m) { vm.toClipboard(sel, false) }
         RowActionItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move), any, m) { vm.toClipboard(sel, true) }
         RowActionItem(Icons.Outlined.Delete, stringResource(R.string.delete), any, m, Danger) { vm.delete(sel) }
-        RowActionItem(Icons.Outlined.Edit, stringResource(R.string.rename), sel.size == 1, m) { vm.dialog = Dialog.Rename(sel[0]) }
+        RowActionItem(Icons.Outlined.Edit, stringResource(R.string.rename), any, m) { vm.dialog = if (sel.size == 1) Dialog.Rename(sel[0]) else Dialog.BatchRename(sel) }
         Box(m) {
             RowActionItem(Icons.Rounded.MoreVert, stringResource(R.string.more), any, Modifier.fillMaxWidth()) { more = true }
             DropdownMenu(more, { more = false }) {
@@ -224,6 +224,10 @@ fun BrowserScreen(vm: Vm) {
         val crumb = listOf(vol?.let { volumeName(it) } ?: root) + path.removePrefix(root).split('/').filter { it.isNotEmpty() }
         Column(Modifier.fillMaxSize()) {
             if (offerAccess) TextBtn(stringResource(R.string.restricted_access), { showAccess = true })
+            if (!vm.selecting && !restricted && vm.clip == null && vm.placeJob == null && vm.extractJob == null) Row {
+                TextBtn(stringResource(R.string.dual_pane), { vm.open(Screen.DualPane(path)) })
+                TextBtn(stringResource(R.string.operation_history), { vm.open(Screen.OperationHistory) })
+            }
             TvFiles(vm, path, if (path == root) crumb[0] else File(path).name, if (path == root) null else crumb.joinToString("  ›  "), items != null, items?.second, stringResource(if (items != null && items.second == null) R.string.cannot_open_folder else R.string.empty_folder), path)
         }
         return
@@ -239,6 +243,8 @@ fun BrowserScreen(vm: Vm) {
                     it(R.string.select) { vm.startSelecting() }
                     it(R.string.sort) { vm.dialog = Dialog.SortMenu }
                     it(R.string.new_tab) { vm.newTab(vol?.root ?: vm.internalRoot) }
+                    if (!restricted && vm.clip == null && vm.placeJob == null && vm.extractJob == null) it(R.string.dual_pane) { vm.open(Screen.DualPane(path)) }
+                    it(R.string.operation_history) { vm.open(Screen.OperationHistory) }
                     it(if (path in s.favorites) R.string.unfavorite else R.string.favorite_folder) { vm.prefs.toggleFavorite(path) }
                     it(if (s.showHidden) R.string.hide_hidden else R.string.show_hidden) { vm.prefs.update { it.copy(showHidden = !it.showHidden) } }
                 }
