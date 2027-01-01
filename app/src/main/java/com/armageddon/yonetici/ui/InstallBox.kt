@@ -12,7 +12,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.armageddon.yonetici.R
 import com.armageddon.yonetici.data.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -24,12 +27,17 @@ internal fun InstallBox(vm: Vm, file: File, close: () -> Unit) = key(file) {
     }
     val app = result?.getOrNull()
     val single = extOf(file.name) == "apk"
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var reportError by remember { mutableStateOf(false) }
+    val reportFailed = stringResource(R.string.apk_report_failed)
+    val noBrowser = stringResource(R.string.apk_report_no_browser)
     Box2(stringResource(R.string.install_apk), close, {
         MainBtn(stringResource(R.string.install), {
             close()
             if (!single) vm.install(file)
             else if (!openExternal(context, file.path)) vm.ops.say(context.getString(R.string.no_app))
-        }, enabled = result != null && (!single || app != null))
+        }, enabled = result != null && (!single || app != null) && !checking)
     }) {
         when {
             result == null -> Text(stringResource(R.string.calculating))
@@ -56,6 +64,33 @@ internal fun InstallBox(vm: Vm, file: File, close: () -> Unit) = key(file) {
             }
         }
         Text(file.name + "  ·  " + size(file.length()), Modifier.padding(top = 12.dp), fontSize = 14.sp)
+        if (single && app != null) {
+            Text(stringResource(R.string.apk_report_title), Modifier.padding(top = 12.dp), color = ak.blueText, fontSize = 15.sp)
+            Text(stringResource(R.string.apk_report_notice), Modifier.padding(top = 4.dp), fontSize = 13.sp, lineHeight = 18.sp)
+            if (checking) Text(stringResource(R.string.calculating), Modifier.padding(top = 8.dp))
+            else TextBtn(stringResource(R.string.apk_report_open), {
+                checking = true
+                reportError = false
+                scope.launch {
+                    try {
+                        val link = withContext(Dispatchers.IO) {
+                            val jobContext = coroutineContext
+                            val hash = FileChecksum.sha256(file) { jobContext.ensureActive() }
+                            requireNotNull(ApkReport.reportUrl(hash))
+                        }
+                        // Opening an existing report is an explicit separate user action; no upload or API key.
+                        val opened = runCatching {
+                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link))
+                                .addCategory(android.content.Intent.CATEGORY_BROWSABLE))
+                        }.isSuccess
+                        if (!opened) vm.ops.say(noBrowser)
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { reportError = true; vm.ops.say(reportFailed) }
+                    finally { checking = false }
+                }
+            })
+            if (reportError) Text(reportFailed, color = Danger, fontSize = 13.sp)
+        }
         Text(stringResource(R.string.apk_confirm), Modifier.padding(top = 6.dp), fontSize = 14.sp)
     }
 }

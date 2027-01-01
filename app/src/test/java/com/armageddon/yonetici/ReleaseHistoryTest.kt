@@ -1,0 +1,32 @@
+package com.armageddon.yonetici
+
+import com.armageddon.yonetici.data.ReleaseHistory
+import com.armageddon.yonetici.data.ApkReport
+import org.junit.Assert.*
+import org.junit.Test
+
+class ReleaseHistoryTest {
+    @Test fun notesTrackInstalledTestVersion() {
+        assertEquals(listOf(12, 11), ReleaseHistory.entries(true, 12).map { it.code })
+        assertEquals(listOf(11), ReleaseHistory.entries(true, 11).map { it.code })
+        assertTrue(ReleaseHistory.entries(false, 12).isEmpty())
+        assertTrue(ReleaseHistory.entries(true, 10).isEmpty())
+    }
+
+    @Test fun whatsNewOncePerKnownReleaseAndNeverDowngrade() {
+        assertTrue(ReleaseHistory.shouldShow(true, 12, 11))
+        assertTrue(ReleaseHistory.shouldShow(true, 12, 0))
+        assertFalse(ReleaseHistory.shouldShow(true, 12, 12))
+        assertFalse(ReleaseHistory.shouldShow(true, 11, 12))
+        assertFalse(ReleaseHistory.shouldShow(false, 12, 0))
+        assertFalse(ReleaseHistory.shouldShow(true, 13, 12))
+    }
+
+    @Test fun reportUrlOnlyAcceptsFingerprintNotFileOrArbitraryAddress() {
+        val hash = "ABCDEF0123456789".repeat(4)
+        assertEquals("https://www.virustotal.com/gui/file/${hash.lowercase()}/detection", ApkReport.reportUrl(hash))
+        for (invalid in listOf("bad", "https://example.org/", "${"a".repeat(64)}/evil", "/sdcard/app.apk", "z".repeat(64))) {
+            assertNull(ApkReport.reportUrl(invalid))
+        }
+    }
+}

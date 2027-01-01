@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest
+          ./gradlew :app:testDebugUnitTest -PtestChannel=true -PtestVersionCode="$CODE" -PtestVersionName="$VERSION"
           ./gradlew :app:assembleRelease -PtestChannel=true -PtestVersionCode="$CODE" -PtestVersionName="$VERSION" -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
       - name: Verify APK and pinned TEST certificate
         env:

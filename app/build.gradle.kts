@@ -9,8 +9,8 @@ plugins {
 // İmza bilgileri keystore.properties dosyasından okunur. Bu dosya kaynak koda eklenmez.
 // TEST dalı APK'sı farklı paket, sürüm numarası ve ayrı imza kullanır.
 val testChannel = providers.gradleProperty("testChannel").orNull == "true"
-val testVersionCode = providers.gradleProperty("testVersionCode").orNull?.toIntOrNull() ?: 11
-val testVersionName = providers.gradleProperty("testVersionName").orNull ?: "1.3.3-test.2"
+val testVersionCode = providers.gradleProperty("testVersionCode").orNull?.toIntOrNull() ?: 12
+val testVersionName = providers.gradleProperty("testVersionName").orNull ?: "1.3.3-test.3"
 require(!testChannel || (testVersionCode >= 11 && Regex("[0-9]+\\.[0-9]+\\.[0-9]+-test\\.[0-9]+").matches(testVersionName)))
 val signing = Properties().apply {
     val f = rootProject.file(if (testChannel) "test-keystore.properties" else "keystore.properties")

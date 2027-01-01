@@ -267,6 +267,8 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
             Dialogs(vm)
             NearbyAsk(vm, onLongOp)
             UpdateBox(vm)
+            WhatsNew(vm, idle = vm.screen == Screen.Main && vm.tab == Tab.HOME && usb == null &&
+                op == null && vm.dialog == null && !vm.updateOpen && sheet == null && !vm.vaultOpen)
             sheet?.let { f -> FileMenuSheet(vm, f) { sheet = null } }
         }
     }

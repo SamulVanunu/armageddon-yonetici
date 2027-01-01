@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Lock
@@ -127,6 +128,7 @@ fun SettingsScreen(vm: Vm) {
         "tv" -> Choice(stringResource(R.string.tv_view), tvs, s.tv, close) { v -> vm.prefs.update { it.copy(tv = v) }; Bio.activity(c)?.recreate() }
         "view" -> Choice(stringResource(R.string.default_view), views, s.grid, close) { v -> vm.prefs.update { it.copy(grid = v) } }
         "sort" -> SortDialog(vm, close)
+        "versions" -> ReleaseHistoryBox(close)
         "trash" -> Choice(stringResource(R.string.trash_keep), days, s.trashDays, close) { d -> vm.prefs.update { it.copy(trashDays = d) } }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -184,6 +186,7 @@ fun SettingsScreen(vm: Vm) {
                     ModernSettingRow(Icons.Outlined.Notifications, stringResource(R.string.update_auto), sub = stringResource(if (BuildConfig.TEST_CHANNEL) R.string.test_update_auto_sub else R.string.update_auto_sub), onClick = { vm.prefs.update { it.copy(updates = !it.updates) }; vm.app.updater.schedule() }) { Toggle(s.updates) }
                     ModernSettingRow(Icons.Outlined.SystemUpdate, stringResource(R.string.update_check), if (checking) "…" else "v" + BuildConfig.VERSION_NAME, onClick = { if (!checking) { checking = true; scope.launch { runCatching { withContext(Dispatchers.IO) { vm.app.updater.check() } }.onSuccess { if (it == null) vm.ops.say(latest) else vm.updateOpen = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; checking = false } } })
                 }
+                if (BuildConfig.TEST_CHANNEL) ModernSettingRow(Icons.Outlined.History, stringResource(R.string.release_history), sub = "v" + BuildConfig.VERSION_NAME, onClick = { pick = "versions" })
                 ModernSettingRow(Icons.Outlined.Info, stringResource(R.string.about), onClick = { vm.open(Screen.About) })
             }
         }

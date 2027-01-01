@@ -1,0 +1,25 @@
+package com.armageddon.yonetici.data
+
+import com.armageddon.yonetici.R
+
+/** Bundled notes are available offline and do not depend on GitHub or the update check. */
+internal data class ReleaseNote(val code: Int, val version: String, val changes: List<Int>)
+
+internal object ReleaseHistory {
+    private val test = listOf(
+        ReleaseNote(12, "1.3.3-test.3", listOf(
+            R.string.history_test3_player, R.string.history_test3_pdf, R.string.history_test3_trash,
+            R.string.history_test3_apk, R.string.history_test3_notes
+        )),
+        ReleaseNote(11, "1.3.3-test.2", listOf(
+            R.string.history_test2_ui, R.string.history_test2_tools, R.string.history_test2_updater
+        ))
+    )
+
+    fun entries(testChannel: Boolean, installedCode: Int): List<ReleaseNote> =
+        if (testChannel) test.filter { it.code <= installedCode } else emptyList()
+
+    /** Only versions with bundled notes show a first-run dialog, and never after a downgrade. */
+    fun shouldShow(testChannel: Boolean, installedCode: Int, lastSeenCode: Int): Boolean =
+        installedCode > lastSeenCode && entries(testChannel, installedCode).any { it.code == installedCode }
+}
