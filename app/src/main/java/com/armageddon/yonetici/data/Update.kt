@@ -60,7 +60,7 @@ class Updater(private val app: App) {
     /** Google Play'den kurulduysa güncellemeyi Play yapar; bu özellik hiç görünmez. */
     val allowed by lazy {
         val from = runCatching { if (Build.VERSION.SDK_INT >= 30) app.packageManager.getInstallSourceInfo(app.packageName).installingPackageName else @Suppress("DEPRECATION") app.packageManager.getInstallerPackageName(app.packageName) }.getOrNull()
-        from != "com.android.vending"
+        BuildConfig.APPLICATION_ID == "com.armageddon.yonetici" && from != "com.android.vending"
     }
 
     private fun open(u: String) = (URL(u).openConnection() as HttpURLConnection).apply { connectTimeout = 15_000; readTimeout = 30_000; setRequestProperty("User-Agent", "Armageddon-Yonetici"); if (responseCode != 200) { disconnect(); throw IOException("HTTP $responseCode") } }
