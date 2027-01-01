@@ -12,18 +12,18 @@ data class PlayerOptions(
     val brightnessGestures: Boolean = true,
     val volumeGestures: Boolean = true,
     val subtitleSize: Int = 100,
-    val subtitleColor: Int = 0,
+    val subtitleColor: Int = -1,
 ) {
     fun normalized() = copy(
         seekSeconds = if (seekSeconds in listOf(5, 10, 15, 30)) seekSeconds else 10,
         subtitleSize = if (subtitleSize in listOf(75, 100, 125, 150)) subtitleSize else 100,
-        subtitleColor = subtitleColor.coerceIn(0, 2),
+        subtitleColor = subtitleColor.coerceIn(-1, 2),
     )
     companion object {
         fun load(context: Context): PlayerOptions {
             val p = context.getSharedPreferences("player_options", Context.MODE_PRIVATE)
             return PlayerOptions(p.getInt("seek", 10), p.getBoolean("seek_gestures", true), p.getBoolean("brightness", true),
-                p.getBoolean("volume", true), p.getInt("subtitle_size", 100), p.getInt("subtitle_color", 0)).normalized()
+                p.getBoolean("volume", true), p.getInt("subtitle_size", 100), p.getInt("subtitle_color", -1)).normalized()
         }
         fun save(context: Context, value: PlayerOptions) {
             val o = value.normalized()
@@ -85,7 +85,11 @@ fun shiftPlayerSubtitle(text: String, extension: String, offsetMs: Long): String
                 !lines[0].startsWith("NOTE") && !lines[0].startsWith("STYLE") && !lines[0].startsWith("REGION") -> 1
             else -> -1
         }
-        if (i < 0) return@mapNotNull block
+        if (i < 0) {
+            if (ext == "srt" && block.isNotBlank()) throw IllegalArgumentException("invalid subtitle cue")
+            if (ext == "vtt" && block.contains("-->") && !block.startsWith("NOTE") && !block.startsWith("STYLE") && !block.startsWith("REGION")) throw IllegalArgumentException("invalid subtitle cue")
+            return@mapNotNull block
+        }
         found = true
         val m = cueLine.matchEntire(lines[i])!!
         val start = cueMillis(m.groupValues[2]); val end = cueMillis(m.groupValues[4])

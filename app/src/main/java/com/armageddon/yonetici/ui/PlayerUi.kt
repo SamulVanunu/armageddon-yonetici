@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -202,7 +203,7 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
     var pickerIndex by remember(player) { mutableIntStateOf(-1) }
     fun showManual(i: Int) {
         val m = manual[i]; st.subtitleName = m?.first?.name; st.subtitleOffset = m?.second ?: 0L
-        st.subtitleCanDelay = m?.first?.ext in listOf("srt", "vtt")
+        st.subtitleCanDelay = m?.first?.ext?.let { it in listOf("srt", "vtt") } == true
     }
     fun setManual(i: Int, source: suspend () -> UserSubtitle, offset: Long) {
         if (s.secure || st.locked || st.audioOnly || i != st.index || i !in baseItems.indices || st.subtitleBusy) return
@@ -225,7 +226,7 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
                     sub to out
                 }
                 if (st.index != i || st.locked) return@launch
-                val label = "User • " + sub.name
+                val label = c.getString(R.string.player_subtitle_label, sub.name)
                 val config = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(out))
                     .setMimeType(when (sub.ext) { "vtt" -> MimeTypes.TEXT_VTT; "ass", "ssa" -> MimeTypes.TEXT_SSA; else -> MimeTypes.APPLICATION_SUBRIP })
                     .setLabel(label).setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
@@ -270,7 +271,7 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
             override fun onMediaItemTransition(m: MediaItem?, reason: Int) {
                 val before = st.index
                 st.index = player.currentMediaItemIndex.coerceIn(s.paths.indices); st.name = st.names[st.index]; st.audioOnly = !isVideo(st.index); st.error = false; st.resumed = null
-                if (before != st.index) { st.cover = null; st.artist = ""; pendingLabel = manual[st.index]?.first?.let { "User • " + it.name }; showManual(st.index) }
+                if (before != st.index) { st.cover = null; st.artist = ""; pendingLabel = manual[st.index]?.first?.let { c.getString(R.string.player_subtitle_label, it.name) }; showManual(st.index) }
                 if (before != st.index && reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) saved(st.index).let { if (it > 0) { player.seekTo(it); st.resumed = it } }
             }
             override fun onTracksChanged(t: Tracks) {
@@ -354,7 +355,7 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
             v.keepScreenOn = st.playing && video
             v.resizeMode = when (st.fit) { 1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; 2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
             v.subtitleView?.apply {
-                setApplyEmbeddedStyles(st.options.subtitleColor == 0)
+                setApplyEmbeddedStyles(st.options.subtitleColor == -1)
                 setApplyEmbeddedFontSizes(st.options.subtitleSize == 100)
                 setStyle(CaptionStyleCompat(when (st.options.subtitleColor) { 1 -> android.graphics.Color.YELLOW; 2 -> android.graphics.Color.CYAN; else -> android.graphics.Color.WHITE }, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
                 setFractionalTextSize(.0533f * st.options.subtitleSize / 100f)
@@ -441,8 +442,10 @@ fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null
             Key.MediaFastForward, Key.MediaRewind, Key.MediaNext, Key.MediaPrevious, Key.Captions)
         // This is a player-controls lock only. System keys such as Home, Power and volume keep normal Android behavior.
         if (st.locked) {
-            if ((ok || k.key == Key.Back) && k.type == KeyEventType.KeyUp) setLocked(false)
-            return@onPreviewKeyEvent dpad || media || k.key == Key.Back
+            if (k.key == Key.Back) { if (k.type == KeyEventType.KeyUp) setLocked(false); return@onPreviewKeyEvent true }
+            // The actual unlock Button owns OK/Enter activation. All other player commands are consumed.
+            if (ok) return@onPreviewKeyEvent false
+            return@onPreviewKeyEvent dpad || media
         }
         // Compose geri tuşunu önce odağı bir üste taşımak için harcar; o zaman iki kez basmak gerekirdi.
         if (tv && k.key == Key.Back) { if (k.type == KeyEventType.KeyUp) goBack(); return@onPreviewKeyEvent true }
@@ -476,7 +479,7 @@ fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null
         var mode = 0; var base = 0f; var sum = Offset.Zero; var from = 0L; var left = false
         detectDragGestures({ o ->
             mode = if (o.y < size.height * .1f || o.y > size.height * .92f) 9 else 0
-            sum = Offset.Zero; left = o.x < size.width / 2; from = st.position
+            sum = Offset.Zero; left = o.x < size.width / 2; from = st.position; target = null
         }, {
             if (!st.locked && mode == 1) drag?.let { latestAct.seek(it) }
             drag = null; poke++
@@ -501,12 +504,14 @@ fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null
     Box(Modifier.fillMaxSize().then(keys).then(touch).focusRequester(root).focusable()) {
         if (st.locked) {
             // Remains visible, focusable and labeled even during buffering, errors or a playlist transition.
-            Row(Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.displayCutout).padding(18.dp)
-                .focusRequester(unlockBtn).tvRing(CircleShape).clip(CircleShape).background(Color(0xCC0E1626))
-                .clickable(role = Role.Button) { setLocked(false) }.padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.LockOpen, stringResource(R.string.unlock_screen), Modifier.size(24.dp), tint = ak.blueText)
-                Text(stringResource(R.string.unlock_screen), Modifier.padding(start = 10.dp), color = Color.White, fontSize = 15.sp)
+            val unlockLabel = stringResource(R.string.unlock_screen)
+            Button(onClick = { setLocked(false) },
+                modifier = Modifier.align(Alignment.CenterStart).windowInsetsPadding(WindowInsets.displayCutout).padding(18.dp)
+                    .focusRequester(unlockBtn).tvRing(CircleShape).semantics { contentDescription = unlockLabel },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0E1626)),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) {
+                Icon(Icons.Rounded.LockOpen, null, Modifier.size(24.dp), tint = ak.blueText)
+                Text(unlockLabel, Modifier.padding(start = 10.dp), color = Color.White, fontSize = 15.sp)
             }
         } else {
             if (st.loading && !st.error) CircularProgressIndicator(Modifier.align(Alignment.Center).size(54.dp), color = Color.White, strokeWidth = 3.dp)
@@ -526,7 +531,7 @@ fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null
                     }
                     if (!st.error) Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(if (tv) Modifier.padding(start = 32.dp, end = 32.dp, bottom = 26.dp) else Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(start = 10.dp, end = 10.dp, bottom = 10.dp))) {
                         if (st.duration > 0) { val pos = drag ?: target ?: st.position
-                            Row(verticalAlignment = Alignment.CenterVertically) { Text(clock(pos), color = Color.White, fontSize = 14.sp); Seek((pos.toFloat() / st.duration).coerceIn(0f, 1f), { drag = (it * st.duration).toLong(); poke++ }, Modifier.weight(1f).padding(horizontal = 8.dp), Color(0x66FFFFFF)) { if (!st.locked) drag?.let { latestAct.seek(it) }; drag = null; target = null }; Text(clock(st.duration), color = Color.White, fontSize = 14.sp) }
+                            Row(verticalAlignment = Alignment.CenterVertically) { Text(clock(pos), color = Color.White, fontSize = 14.sp); Seek((pos.toFloat() / st.duration).coerceIn(0f, 1f), { target = null; drag = (it * st.duration).toLong(); poke++ }, Modifier.weight(1f).padding(horizontal = 8.dp), Color(0x66FFFFFF)) { if (!st.locked) drag?.let { latestAct.seek(it) }; drag = null; target = null }; Text(clock(st.duration), color = Color.White, fontSize = 14.sp) }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (tv) BigPlay(st.playing, 52.dp, Modifier.focusRequester(playBtn)) { latestAct.toggle(); poke++ }
@@ -582,7 +587,7 @@ private fun BoxScope.Side(st: PlayState, act: PlayAct, s: Sheet, onNavigate: (Sh
         .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = if (enabled) Color.White else ak.dim, fontSize = 16.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
-    @Composable fun toggle(text: String, value: Boolean, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().tvRing().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Switch, onClick = onClick)
+    @Composable fun toggle(text: String, value: Boolean, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().tvRing().clip(RoundedCornerShape(12.dp)).toggleable(value = value, role = Role.Switch) { onClick() }
         .heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), color = Color.White, fontSize = 16.sp); Switch(value, onCheckedChange = null)
     }
@@ -646,7 +651,7 @@ private fun BoxScope.Side(st: PlayState, act: PlayAct, s: Sheet, onNavigate: (Sh
                 Text(stringResource(R.string.player_subtitle_size), Modifier.padding(16.dp), color = ak.dim)
                 listOf(75, 100, 125, 150).forEach { n -> row("$n%", st.options.subtitleSize == n, false) { options(st.options.copy(subtitleSize = n)) } }
                 Text(stringResource(R.string.player_subtitle_color), Modifier.padding(16.dp), color = ak.dim)
-                listOf(R.string.player_white, R.string.player_yellow, R.string.player_cyan).forEachIndexed { i, n -> row(stringResource(n), st.options.subtitleColor == i, false) { options(st.options.copy(subtitleColor = i)) } }
+                listOf(-1 to R.string.player_caption_auto, 0 to R.string.player_white, 1 to R.string.player_yellow, 2 to R.string.player_cyan).forEach { (color, n) -> row(stringResource(n), st.options.subtitleColor == color, false) { options(st.options.copy(subtitleColor = color)) } }
             }
             Sheet.REPEAT -> listOf(R.string.off, R.string.player_repeat_one, R.string.player_repeat_all).forEachIndexed { i, n ->
                 row(stringResource(n), st.repeatMode == i, false) { st.repeatMode = i; act.repeat(i); onClose() }
