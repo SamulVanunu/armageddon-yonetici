@@ -3,6 +3,8 @@ package com.armageddon.yonetici.data
 import android.content.ContentResolver
 import android.content.Context
 import android.os.Build
+import android.os.CancellationSignal
+import java.io.IOException
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns as F
@@ -20,7 +22,15 @@ class MediaIndex(private val c: Context) {
     private fun extClause(exts: Set<String>) =
         "(" + exts.joinToString(" OR ") { "${F.DATA} LIKE ?" } + ")" to exts.map { "%.$it" }
 
-    fun query(cat: Category, limit: Int = 5000): List<FileItem> {
+    fun query(cat: Category, limit: Int = 5000): List<FileItem> = queryInternal(cat, limit, null, false)
+
+    /** User-visible category screens must distinguish empty, failed and timed-out queries. */
+    suspend fun queryVisible(cat: Category, limit: Int = 5000): List<FileItem> = CategoryQueries.run { signal ->
+        queryInternal(cat, limit, signal, true)
+    }
+
+    private fun queryInternal(cat: Category, limit: Int, signal: CancellationSignal?, strict: Boolean): List<FileItem> {
+        signal?.throwIfCanceled()
         var order = "${F.DATE_MODIFIED} DESC"
         var max = limit
         val (where, args) = when (cat) {
@@ -34,11 +44,11 @@ class MediaIndex(private val c: Context) {
             Category.LARGE -> { order = "${F.SIZE} DESC"; max = minOf(limit, 200); "${F.SIZE}>?" to listOf("1000000") }
             Category.RECENT -> { max = minOf(limit, 200); "${F.SIZE}>?" to listOf("0") }
         }
-        val out = run(where, args, order, max)
+        val out = run(where, args, order, max, signal, strict)
         if (Build.VERSION.SDK_INT >= 29 || removable.isEmpty()) return out
         // Eski Android'de USB dosyaları dizine girmeyebilir. Üst klasörler kısa süre elle taranır.
         val seen = out.mapTo(HashSet()) { it.path }
-        val extra = scan(cat).filter { it.path !in seen }
+        val extra = scan(cat, signal).filter { it.path !in seen }
         val all = out + extra
         return (if (cat == Category.LARGE) all.sortedByDescending { it.size } else all.sortedByDescending { it.modified }).take(max)
     }
@@ -46,7 +56,7 @@ class MediaIndex(private val c: Context) {
     /** Takılı USB ve SD kartların kökleri. */
     @Volatile var removable: List<String> = emptyList()
 
-    private fun scan(cat: Category): List<FileItem> {
+    private fun scan(cat: Category, signal: CancellationSignal? = null): List<FileItem> {
         fun fits(f: java.io.File) = when (cat) {
             Category.IMAGES -> kindOf(f.name) == Kind.IMAGE
             Category.VIDEOS -> kindOf(f.name) == Kind.VIDEO
@@ -61,6 +71,7 @@ class MediaIndex(private val c: Context) {
         val until = System.nanoTime() + 3_000_000_000
         val out = ArrayList<FileItem>()
         for (r in removable) for (f in java.io.File(r).walkTopDown().maxDepth(6).onEnter { !it.name.startsWith(".") && it.name != "Android" }) {
+            signal?.throwIfCanceled()
             if (System.nanoTime() > until || out.size >= 3000) return out
             if (f.isFile && !f.name.startsWith(".") && fits(f)) out += FileItem.from(f)
         }
@@ -69,17 +80,23 @@ class MediaIndex(private val c: Context) {
 
     fun all(minSize: Long): List<FileItem> = run("${F.SIZE}>=?", listOf(minSize.toString()), "${F.SIZE} DESC", 100_000)
 
-    private fun run(where: String, args: List<String>, order: String, limit: Int): List<FileItem> {
+    private fun run(where: String, args: List<String>, order: String, limit: Int, signal: CancellationSignal? = null, strict: Boolean = false): List<FileItem> {
         val out = ArrayList<FileItem>()
         val b = Bundle().apply {
             putString(ContentResolver.QUERY_ARG_SQL_SELECTION, where)
             putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, args.toTypedArray())
             putString(ContentResolver.QUERY_ARG_SQL_SORT_ORDER, order)
         }
-        runCatching {
+        val attempt = runCatching {
+            signal?.throwIfCanceled()
             val cols = arrayOf(F.DATA, F.SIZE, F.DATE_MODIFIED)
-            (if (Build.VERSION.SDK_INT >= 26) c.contentResolver.query(uri, cols, b, null) else c.contentResolver.query(uri, cols, where, args.toTypedArray(), order))?.use { q ->
-                while (q.moveToNext() && out.size < limit) {
+            val cursor = if (Build.VERSION.SDK_INT >= 26) c.contentResolver.query(uri, cols, b, signal)
+                else c.contentResolver.query(uri, cols, where, args.toTypedArray(), order, signal)
+            if (cursor == null && strict) throw IOException("MediaStore query returned no cursor")
+            cursor?.use { q ->
+                while (out.size < limit) {
+                    signal?.throwIfCanceled()
+                    if (!q.moveToNext()) break
                     val path = q.getString(0) ?: continue
                     // Gizli albümdekiler son dosyalarda ve büyük dosyalarda görünmesin.
                     if (path.contains("/.") || hiddenByXiaomi(path)) continue
@@ -90,6 +107,7 @@ class MediaIndex(private val c: Context) {
                 }
             }
         }
+        if (strict) attempt.getOrThrow()
         return out
     }
 

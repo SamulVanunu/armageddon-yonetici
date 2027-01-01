@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fui2_delete_actions">Silme işlemleri</string>
+    <string name="fui2_pane_number">Panel %1$d</string>
+    <string name="fui2_pane_destination">Hedef: %1$s</string>
+    <string name="fui2_files_loading">Dosyalar yükleniyor…</string>
+    <string name="fui2_files_timeout">Dosya dizini zamanında yanıt vermedi</string>
+    <string name="fui2_files_error">Dosyalar yüklenemedi</string>
+    <string name="fui2_files_retry_tip">Tekrar deneyebilir veya geri dönebilirsin. Dosyaların değiştirilmedi.</string>
+    <string name="fui2_files_retry">Tekrar dene</string>
+    <string name="fui2_backup_running">Yedekleme sürüyor</string>
+    <string name="fui2_backup_preparing">Yedek hazırlanıyor…</string>
+    <string name="fui2_backup_cancelling">Güvenle durduruluyor…</string>
+    <string name="fui2_backup_bytes">%1$s / %2$s</string>
+</resources>

@@ -3,6 +3,7 @@ package com.armageddon.yonetici.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -109,17 +110,24 @@ fun SheetBox(onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun BigAction(a: FileAction, modifier: Modifier, onDone: () -> Unit) = Column(
-    modifier.clip(RoundedCornerShape(16.dp)).background(if (ak.dark) Color(0xFF171E2E) else ak.cardHi).clickable(role = Role.Button) { onDone(); a.run() }.heightIn(min = 82.dp).padding(horizontal = 4.dp, vertical = 10.dp),
-    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically),
-) {
-    Icon(a.icon, null, Modifier.size(25.dp), tint = ak.blueText)
-    Text(stringResource(a.label), color = ak.text, fontSize = capped(13), lineHeight = capped(15), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+fun BigAction(a: FileAction, modifier: Modifier, onDone: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier.clip(shape).tvRing(shape).clickable(role = Role.Button) { onDone(); a.run() }
+            .heightIn(min = 74.dp).padding(horizontal = 2.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(ak.blue.copy(alpha = if (ak.dark) .19f else .10f)), contentAlignment = Alignment.Center) {
+            Icon(a.icon, null, Modifier.size(23.dp), tint = ak.blueText)
+        }
+        Text(stringResource(a.label), color = ak.text, fontSize = capped(12), lineHeight = capped(15), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable
 fun ActionRow(icon: ImageVector, label: String, note: String? = null, tint: Color? = null, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).tvRing(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Icon(icon, null, Modifier.size(24.dp), tint = tint ?: ak.dim)
     Text(label, Modifier.weight(1f).padding(start = 18.dp), color = tint ?: ak.text, fontSize = 16.sp)
@@ -143,9 +151,9 @@ fun FileMenuSheet(vm: Vm, f: FileItem, onClose: () -> Unit) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (tv) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } } }
     SheetBox(onClose) {
-        Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             FileIcon(f.name, f.isDir, f.path, 50.dp)
-            Column(Modifier.padding(start = 14.dp)) {
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(f.name, color = ak.text, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOf(meta(f), f.file.parentFile?.name.orEmpty()).filter { it.isNotEmpty() }.joinToString(" • "), Modifier.padding(top = 3.dp), color = ak.dim, fontSize = 14.sp)
             }
@@ -153,8 +161,12 @@ fun FileMenuSheet(vm: Vm, f: FileItem, onClose: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { top.forEachIndexed { i, a -> BigAction(a, Modifier.weight(1f).then(if (i == 0) Modifier.focusRequester(first) else Modifier), onClose) } }
         if (!f.isDir && Archives.canOpen(f.name)) MainBtn(stringResource(if (extOf(f.name) == "zip") R.string.open_zip else R.string.open_archive), { onClose(); vm.open(Screen.Arc(f.path)) }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 54.dp))
         Column(Modifier.padding(top = 8.dp)) { rest.forEach { a -> ActionRow(a.icon, stringResource(a.label)) { onClose(); a.run() } } }
-        HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 4.dp), color = ak.line)
-        ActionRow(Icons.Outlined.Delete, stringResource(R.string.delete), stringResource(if (s.trashDays == 0) R.string.is_permanent else if (s.askDelete) R.string.delete_asks_each_time else R.string.goes_to_trash), if (ak.dark) Color(0xFFFF6F65) else Color(0xFFC62F25)) { onClose(); vm.delete(listOf(f)) }
-        if (s.trashDays > 0) ActionRow(Icons.Outlined.DeleteForever, stringResource(R.string.delete_forever), stringResource(R.string.skips_trash), if (ak.dark) Color(0xFFFF6F65) else Color(0xFFC62F25)) { onClose(); vm.deleteForever(listOf(f)) }
+        HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 8.dp), color = ak.line)
+        val danger = if (ak.dark) Color(0xFFFF7F76) else Color(0xFFC62F25)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(danger.copy(alpha = if (ak.dark) .09f else .06f)).padding(4.dp)) {
+            Text(stringResource(R.string.fui2_delete_actions), color = danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 10.dp, top = 6.dp))
+            ActionRow(Icons.Outlined.Delete, stringResource(R.string.delete), stringResource(if (s.trashDays == 0) R.string.is_permanent else if (s.askDelete) R.string.delete_asks_each_time else R.string.goes_to_trash), danger) { onClose(); vm.delete(listOf(f)) }
+            if (s.trashDays > 0) ActionRow(Icons.Outlined.DeleteForever, stringResource(R.string.delete_forever), stringResource(R.string.skips_trash), danger) { onClose(); vm.deleteForever(listOf(f)) }
+        }
     }
 }

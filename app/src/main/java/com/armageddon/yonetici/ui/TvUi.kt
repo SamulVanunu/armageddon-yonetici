@@ -266,7 +266,7 @@ private fun VideoCard(path: String, fraction: Float, sub: String, onClick: () ->
 
 /** TV'de klasörler ve kategoriler: solda liste, sağda seçili dosyanın önizlemesi ve işlemleri. */
 @Composable
-fun TvFiles(vm: Vm, key: String, title: String, crumb: String?, loaded: Boolean, items: List<FileItem>?, emptyText: String, folder: String?) {
+fun TvFiles(vm: Vm, key: String, title: String, crumb: String?, loaded: Boolean, items: List<FileItem>?, emptyText: String, folder: String?, loadingText: String? = null, onRetry: (() -> Unit)? = null) {
     val list = items.orEmpty()
     val menu = LocalFileMenu.current
     var cur by remember(key) { mutableStateOf(vm.lastFocus[key]) }
@@ -302,8 +302,13 @@ fun TvFiles(vm: Vm, key: String, title: String, crumb: String?, loaded: Boolean,
             }
             if (folder != null) Box(Modifier.padding(vertical = 6.dp).clip(RoundedCornerShape(14.dp))) { BrowserBars(vm, folder) }
             Box(Modifier.weight(1f).padding(top = 8.dp)) {
-                if (!loaded) CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else if (list.isEmpty()) Empty(Icons.Outlined.FolderOpen, emptyText)
+                if (!loaded) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(32.dp))
+                    if (loadingText != null) Text(loadingText, color = ak.dim)
+                }
+                else if (list.isEmpty()) Empty(Icons.Outlined.FolderOpen, emptyText) {
+                    if (onRetry != null) MainBtn(stringResource(R.string.fui2_files_retry), onRetry)
+                }
                 else LazyColumn(Modifier.fillMaxSize().focusRestorer().focusGroup(), state, PaddingValues(start = 3.dp, end = 3.dp, top = 3.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     items(list, key = { it.path }) { x ->
                         TvRow(x, vm.selecting, x.path in vm.selection, Modifier.then(if (x.path == target) Modifier.focusRequester(row) else Modifier)

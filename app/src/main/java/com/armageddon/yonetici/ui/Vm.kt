@@ -500,6 +500,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
     fun backup(apps: List<AppInfo>) {
         val dir = File(prefs.value.backupDir)
         // Yer hiç seçilmediyse ya da USB çıkarıldıysa sorulur.
+        if (apps.isEmpty() || ops.state.value?.title == R.string.op_backup) return
         if (dir.path.isEmpty() || !(dir.isDirectory || dir.parentFile?.isDirectory == true)) return pickBackupDir { backup(apps) }
         pickingApps = false; pickedApps.clear()
         ops.run(R.string.op_backup, { r: IntArray ->
@@ -510,6 +511,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
             val r = IntArray(3); p.total = apps.sumOf { it.apkSize }
             for (a in apps) try {
                 val f = Backup.save(a, dir, p); r[if (f != null) 0 else 1]++
+                p.check()
                 if (f != null && prefs.value.backupLast) Backup.dropOlder(a, dir, f, p) { Backup.infoOf(app, it) }
             } catch (e: com.armageddon.yonetici.data.NoSpaceException) { throw e } catch (e: com.armageddon.yonetici.data.NeedUsbAccess) { throw e } catch (e: java.io.IOException) { r[2]++; if (apps.size == 1) throw e }
             r

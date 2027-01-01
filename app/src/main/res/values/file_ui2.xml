@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fui2_delete_actions">Delete actions</string>
+    <string name="fui2_pane_number">Panel %1$d</string>
+    <string name="fui2_pane_destination">To: %1$s</string>
+    <string name="fui2_files_loading">Loading files…</string>
+    <string name="fui2_files_timeout">File index is taking too long</string>
+    <string name="fui2_files_error">Could not load files</string>
+    <string name="fui2_files_retry_tip">You can try again or go back. Your files have not been changed.</string>
+    <string name="fui2_files_retry">Try again</string>
+    <string name="fui2_backup_running">Backup is running</string>
+    <string name="fui2_backup_preparing">Preparing backup…</string>
+    <string name="fui2_backup_cancelling">Stopping safely…</string>
+    <string name="fui2_backup_bytes">%1$s / %2$s</string>
+</resources>

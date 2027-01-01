@@ -220,9 +220,9 @@ object FileOps {
     }
 
     /** Önce geçici dosyaya yazar. Yarıda kalırsa hedefteki eski dosya bozulmaz. */
-    fun copyFile(src: File, target: File, p: Progress) {
+    fun copyFile(src: File, target: File, p: Progress, displayName: String = src.name) {
         val original = if (target.exists()) EntryInfo(target) else null
-        p.file(src.name)
+        p.file(displayName)
         val tmp = File(target.parentFile, ".${System.nanoTime()}.part")
         try {
             FileInputStream(src).use { i ->

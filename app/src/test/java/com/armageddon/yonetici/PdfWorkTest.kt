@@ -19,6 +19,34 @@ import java.io.File
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PdfWorkTest {
+    @Test fun blankFrameworkRenderingRetriesExplicitTransformAndNeverGuessesContent() {
+        val b = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        try {
+            var attempted = 0
+            PdfWork.drawWithFallback(b, {}, { attempted++; b.setPixel(12, 10, Color.BLACK) })
+            assertEquals(1, attempted)
+            assertFalse(PdfWork.looksBlank(b))
+            PdfWork.drawWithFallback(b, { b.setPixel(1, 1, Color.BLUE) }, { attempted++ })
+            assertEquals(1, attempted)
+            assertFalse(PdfWork.looksBlank(b))
+            PdfWork.drawWithFallback(b, {}, { throw IllegalStateException("secondary failed") })
+            assertTrue(PdfWork.looksBlank(b))
+            PdfWork.drawWithFallback(b, { throw IllegalStateException("primary failed") }, { b.setPixel(0, 0, Color.RED) })
+            assertFalse(PdfWork.looksBlank(b))
+            assertTrue(runCatching {
+                PdfWork.drawWithFallback(b, { error("primary") }, { error("secondary") })
+            }.isFailure)
+        } finally { b.recycle() }
+    }
+
+    @Test fun pinchRenderingUsesBoundedResolutionTiers() {
+        assertEquals(1000, PdfWork.previewWidth(1000, 1f))
+        assertEquals(1000, PdfWork.previewWidth(1000, 1.4f))
+        assertEquals(2000, PdfWork.previewWidth(1000, 2f))
+        assertEquals(2600, PdfWork.previewWidth(1000, 4f))
+        assertEquals(2600, PdfWork.previewWidth(Int.MAX_VALUE, 4f))
+    }
+
     @Test fun orderedPagesSupportExtractionRemovalReorderAndRotation() {
         assertEquals(listOf(PdfWork.PageChoice(2), PdfWork.PageChoice(0), PdfWork.PageChoice(1, 90),
             PdfWork.PageChoice(3, 180), PdfWork.PageChoice(4, 180)),

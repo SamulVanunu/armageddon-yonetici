@@ -128,6 +128,40 @@ internal object PdfWork {
         return w to h
     }
 
+    /** Exact all-white check; a genuinely blank page is not a rendering exception. */
+    internal fun looksBlank(bitmap: Bitmap): Boolean {
+        val row = IntArray(bitmap.width)
+        for (y in 0 until bitmap.height) {
+            bitmap.getPixels(row, 0, bitmap.width, 0, y, bitmap.width, 1)
+            if (row.any { it != Color.WHITE }) return false
+        }
+        return true
+    }
+
+    /** Try framework fit first. Retry an explicit transform only for a blank/failed result.
+     *  If fit gave a valid blank result but the fallback throws, keep the blank result. */
+    internal fun drawWithFallback(bitmap: Bitmap, fit: () -> Unit, explicit: () -> Unit) {
+        bitmap.eraseColor(Color.WHITE)
+        val firstError = try { fit(); null } catch (e: Exception) { e }
+        if (firstError == null && !looksBlank(bitmap)) return
+        bitmap.eraseColor(Color.WHITE)
+        try {
+            explicit()
+        } catch (e: Exception) {
+            if (firstError != null) { e.addSuppressed(firstError); throw e }
+            bitmap.eraseColor(Color.WHITE)
+        }
+    }
+
+    /** Quantize actual rendering resolution so pinch gestures do not queue one render per frame. */
+    internal fun previewWidth(basePixels: Int, zoom: Float): Int {
+        require(basePixels > 0 && zoom.isFinite())
+        val tier = when { zoom < 1.55f -> 1; zoom < 2.65f -> 2; else -> 3 }
+        return (basePixels.toLong() * tier).coerceIn(1, 2600).toInt()
+    }
+
+    data class Preview(val bitmap: Bitmap, val blank: Boolean)
+
     class Reader(file: File) : AutoCloseable {
         private val renderer: PdfRenderer
         private var closed = false
@@ -146,9 +180,11 @@ internal object PdfWork {
                 val (w, h) = bitmapSize(p.width, p.height, desiredWidth)
                 val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 try {
-                    b.eraseColor(Color.WHITE)
                     val m = Matrix().apply { setScale(w.toFloat() / p.width, h.toFloat() / p.height) }
-                    p.render(b, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    val clip = android.graphics.Rect(0, 0, w, h)
+                    drawWithFallback(b,
+                        { p.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) },
+                        { p.render(b, clip, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) })
                     b
                 } catch (e: Throwable) { b.recycle(); throw e }
             }
@@ -178,6 +214,12 @@ internal object PdfWork {
                     if (it !== bitmap) bitmap.recycle()
                 }
             } catch (e: Throwable) { bitmap.recycle(); throw e }
+        }
+
+        fun preview(index: Int, desiredWidth: Int): Preview {
+            val bitmap = page(index, desiredWidth)
+            return try { Preview(bitmap, looksBlank(bitmap)) }
+            catch (e: Throwable) { bitmap.recycle(); throw e }
         }
 
         @Synchronized override fun close() {

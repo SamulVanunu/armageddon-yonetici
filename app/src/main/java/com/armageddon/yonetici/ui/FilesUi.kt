@@ -350,15 +350,43 @@ fun categoryName(c: Category) = stringResource(when (c) {
 })
 
 /** Kategori, son dosyalar, büyük dosyalar ve favoriler için ortak liste. */
+private sealed interface FilesLoad {
+    data object Loading : FilesLoad
+    data class Ready(val items: List<FileItem>) : FilesLoad
+    data class Error(val timeout: Boolean) : FilesLoad
+}
+
 @Composable
 fun FilesScreen(vm: Vm, title: String, key: Any, canSort: Boolean, emptyText: String?, load: suspend () -> List<FileItem>) {
     val version by vm.ops.version.collectAsState()
     val s by vm.prefs.state.collectAsState()
     var sort by remember { mutableStateOf<Sort?>(null) }
     var menu by remember { mutableStateOf(false) }
-    val raw by produceState<List<FileItem>?>(null, key, version, if (key == "fav") s.favorites else null) { value = withContext(Dispatchers.IO) { load() } }
+    var retry by remember(key) { mutableStateOf(0) }
+    // Replacing the key creates a fresh loading state; stale results cannot overwrite a newer retry.
+    val loaded by produceState<FilesLoad>(FilesLoad.Loading, key, version, if (key == "fav") s.favorites else null, retry) {
+        value = FilesLoad.Loading
+        value = try {
+            val data = withContext(Dispatchers.IO) { load() }
+            FilesLoad.Ready(data)
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            FilesLoad.Error(true)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            FilesLoad.Error(false)
+        }
+    }
+    val raw = (loaded as? FilesLoad.Ready)?.items
     val list = remember(raw, sort) { raw?.let { r -> sort?.let { sortItems(r, it) } ?: r } }
-    if (LocalTv.current) { TvFiles(vm, "$key", title, null, list != null, list, emptyText ?: stringResource(R.string.nothing_here), null); return }
+    val error = loaded as? FilesLoad.Error
+    val failure = error?.let { stringResource(if (it.timeout) R.string.fui2_files_timeout else R.string.fui2_files_error) }
+    val retryAction: (() -> Unit)? = if (error != null) ({ vm.clearSelection(); retry++ }) else null
+    if (LocalTv.current) {
+        TvFiles(vm, "$key", title, null, loaded != FilesLoad.Loading, list, failure ?: emptyText ?: stringResource(R.string.nothing_here), null,
+            loadingText = stringResource(R.string.fui2_files_loading), onRetry = retryAction)
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         if (vm.selecting) SelectionTop(vm, list.orEmpty())
         else TopBar(title, { vm.back() }) {
@@ -374,7 +402,13 @@ fun FilesScreen(vm: Vm, title: String, key: Any, canSort: Boolean, emptyText: St
         }
         Box(Modifier.weight(1f)) {
             when {
-                list == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                error != null -> Empty(Icons.Outlined.FolderOpen, failure ?: stringResource(R.string.fui2_files_error), stringResource(R.string.fui2_files_retry_tip)) {
+                    MainBtn(stringResource(R.string.fui2_files_retry), { retryAction?.invoke() })
+                }
+                list == null -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp)
+                    Text(stringResource(R.string.fui2_files_loading), color = ak.dim, fontWeight = FontWeight.Medium)
+                }
                 list.isEmpty() -> Empty(if (key == "fav") Icons.Rounded.StarBorder else Icons.Outlined.FolderOpen, stringResource(R.string.nothing_here), emptyText)
                 else -> FileList(vm, list, s.grid, vm.listStates.getOrPut("$key") { LazyListState() }, vm.gridStates.getOrPut("$key") { LazyGridState() }, 24)
             }

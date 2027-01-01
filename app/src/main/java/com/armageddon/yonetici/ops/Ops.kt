@@ -25,13 +25,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.CancellationException
 
-data class OpState(@param:StringRes val title: Int, val name: String, val done: Long, val total: Long, val paused: Boolean = false, val rate: Long = 0L, val canPause: Boolean = false) {
+data class OpState(@param:StringRes val title: Int, val name: String, val done: Long, val total: Long, val paused: Boolean = false, val rate: Long = 0L, val canPause: Boolean = false, val cancelRequested: Boolean = false) {
     val fraction get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
 }
 class UsbRequest(val root: String, val retry: () -> Unit)
@@ -51,14 +52,14 @@ class Ops(private val app: App) {
     @Volatile private var current: Progress? = null
 
     fun togglePause() { current?.togglePause() }
-    fun cancel() { current?.cancelled = true }
+    fun cancel() { current?.let { progress -> progress.cancelled = true; state.update { it?.copy(cancelRequested = true) } } }
     fun say(text: String, undo: (() -> Unit)? = null) { messages.tryEmit(Msg(text, undo = undo)) }
 
     /** [fail] true dönerse hata orada ele alınmıştır. */
     fun <T> run(@StringRes title: Int, done: (T) -> Msg?, fail: ((Throwable) -> Boolean)? = null, canPause: Boolean = false, history: HistoryKind? = null, historyStatus: (T) -> HistoryStatus = { HistoryStatus.COMPLETED }, block: (Progress) -> T) {
         scope.launch {
             mutex.withLock {
-                val p = Progress { state.value = OpState(title, it.current, it.done, it.total, it.paused, it.bytesPerSecond(), canPause) }
+                val p = Progress { progress -> state.update { previous -> OpState(title, progress.current, progress.done, progress.total, progress.paused, progress.bytesPerSecond(), canPause, progress.cancelled || previous?.cancelRequested == true) } }
                 current = p
                 state.value = OpState(title, "", 0, 0, canPause = canPause)
                 val service = launch {
