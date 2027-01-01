@@ -1,6 +1,8 @@
 package com.armageddon.yonetici
 
 import android.net.Uri
+import android.os.Environment
+import androidx.core.content.FileProvider
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
@@ -16,6 +18,7 @@ import com.armageddon.yonetici.ui.playerExternalIntent
 import com.armageddon.yonetici.ui.uriOf
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -27,6 +30,29 @@ import java.io.File
 @OptIn(UnstableApi::class)
 class LocalVideoEntryTest {
     private val app get() = RuntimeEnvironment.getApplication() as App
+
+    @Before fun setup() {
+        // Vm.hasAccess() invokes Environment.isExternalStorageManager(), which needs
+        // a real primary-volume fixture under Robolectric, just like the screen tests.
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("ext")
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.storage.StorageManager::class.java))
+            .addStorageVolume(org.robolectric.shadows.StorageVolumeBuilder(
+                "0", Environment.getExternalStorageDirectory(), "Dahili",
+                android.os.Process.myUserHandle(), Environment.MEDIA_MOUNTED
+            ).setIsPrimary(true).build())
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AppOpsManager::class.java))
+            .setMode("android:manage_external_storage", android.os.Process.myUid(), app.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        org.robolectric.Shadows.shadowOf(app.packageManager)
+            .setPackagesForUid(android.os.Process.myUid(), app.packageName)
+        // Register the actual FileProvider using the merged manifest metadata;
+        // don't replace its open logic with a mock stream.
+        val authority = app.packageName + ".files"
+        val info = requireNotNull(app.packageManager.resolveContentProvider(
+            authority, android.content.pm.PackageManager.GET_META_DATA
+        ))
+        val provider = FileProvider().apply { attachInfo(app, info) }
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(authority, provider)
+    }
 
     @Test fun selectedH264FileRoutesToItsOwnMediaItemAndExtractor() {
         val folder = File(app.cacheDir, "local-video-entry").apply { mkdirs() }
