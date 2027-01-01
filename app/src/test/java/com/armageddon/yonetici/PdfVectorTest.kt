@@ -4,6 +4,8 @@ import com.armageddon.yonetici.data.PdfVector
 import com.armageddon.yonetici.data.PdfWork
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSDictionary
+import com.tom_roush.pdfbox.cos.COSStream
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -102,6 +104,50 @@ class PdfVectorTest {
                 assertEquals("Search finds $label on the correct page", listOf(index), search.pages)
             }
             assertTrue("Deleted text cannot be searched", PdfVector.search(context, output, "Removed").pages.isEmpty())
+        }
+    }
+    @Test fun jpeg2000ImageIsClonedWithoutOptionalCodecAndTextRemainsSearchable() = runBlocking {
+        inFolder { folder ->
+            val source = File(folder, "jpx.pdf"); val output = File(folder, "copy.pdf")
+            // Valid lossless 2x2 RGB JP2 generated locally using OpenJPEG; verified by Pillow decode.
+            val encoded = java.util.Base64.getDecoder().decode(
+                "AAAADGpQICANCocKAAAAFGZ0eXBqcDIgAAAAAGpwMiAAAAAtanAyaAAAABZpaGRyAAAAAgAAAAIAAwcHAAAAAAAPY29scgEAAAAAABAAAACZanAyY/9P/1EALwAAAAAAAgAAAAIAAAAAAAAAAAAAAAIAAAACAAAAAAAAAAAAAwcBAQcBAQcBAf9SAAwAAAABAAEEBAAB/1wAB0BASEhQ/2QAJQABQ3JlYXRlZCBieSBPcGVuSlBFRyB2ZXJzaW9uIDIuNS40/5AACgAAAAAAHgAB/5OAgICT8wIA38/ABACn4AIA/9k=")
+            val imageName = COSName.getPDFName("JpxImage")
+            PDFBoxResourceLoader.init(context)
+            PDDocument().use { doc ->
+                val page = PDPage(); doc.addPage(page)
+                val image = doc.document.createCOSStream().apply {
+                    setItem(COSName.TYPE, COSName.XOBJECT); setItem(COSName.SUBTYPE, COSName.IMAGE)
+                    setInt(COSName.WIDTH, 2); setInt(COSName.HEIGHT, 2)
+                    setInt(COSName.BITS_PER_COMPONENT, 8); setItem(COSName.COLORSPACE, COSName.DEVICERGB)
+                    setItem(COSName.FILTER, COSName.JPX_DECODE)
+                    createRawOutputStream().use { it.write(encoded) }
+                }
+                PDPageContentStream(doc, page).use { content ->
+                    content.beginText(); content.setFont(PDType1Font.HELVETICA, 18f)
+                    content.newLineAtOffset(40f, 700f); content.showText("Synthetic JPX marker"); content.endText()
+                    // Text-only extraction must skip this real image XObject; never use the codec.
+                    @Suppress("DEPRECATION")
+                    content.appendRawCommands("q 20 0 0 20 40 600 cm /JpxImage Do Q\n")
+                }
+                page.resources.cosObject.setItem(COSName.XOBJECT, COSDictionary().apply { setItem(imageName, image) })
+                doc.save(source)
+            }
+            val original = source.readBytes()
+            assertEquals(listOf(0), PdfVector.search(context, source, "Synthetic JPX marker").pages)
+            PdfWork.save(context, listOf(source), emptyList(), output, false, PdfWork.Options(PdfWork.Operation.COPY))
+            assertArrayEquals("Source untouched", original, source.readBytes())
+            assertEquals(listOf(0), PdfVector.search(context, output, "Synthetic JPX marker").pages)
+            PDDocument.load(output).use { doc ->
+                val page = doc.getPage(0)
+                assertTrue(page.resources.isImageXObject(imageName))
+                val xobjects = page.resources.cosObject.getDictionaryObject(COSName.XOBJECT) as COSDictionary
+                val copied = xobjects.getDictionaryObject(imageName) as COSStream
+                assertEquals("JPX filter is retained", COSName.JPX_DECODE, copied.getDictionaryObject(COSName.FILTER))
+                assertArrayEquals("JPEG 2000 stream is copied byte-for-byte, not decoded/re-encoded", encoded,
+                    copied.createRawInputStream().use { it.readBytes() })
+                assertTrue(page.contents.use { it.readBytes().toString(Charsets.US_ASCII) }.contains("/JpxImage Do"))
+            }
         }
     }
     @Test fun splitAndPasswordFailureKeepOriginalAndCleanOutput() = runBlocking {
