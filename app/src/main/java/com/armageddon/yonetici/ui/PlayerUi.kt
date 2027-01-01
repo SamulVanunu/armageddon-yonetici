@@ -392,7 +392,7 @@ private fun SeekRound(seconds: Int, forward: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null) {
+fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null, settleSeek: suspend () -> Unit = { delay(350) }) {
     val tv = LocalTv.current; val c = LocalContext.current
     var show by remember { mutableStateOf(true) }; var sheet by remember { mutableStateOf(open) }
     var hud by remember { mutableStateOf<Hud?>(null) }; var poke by remember { mutableIntStateOf(0) }
@@ -401,12 +401,15 @@ fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null
     val root = remember { FocusRequester() }; val playBtn = remember { FocusRequester() }; val unlockBtn = remember { FocusRequester() }
     val am = remember { c.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val latestAct by rememberUpdatedState(act)
+    var previousIndex by remember { mutableIntStateOf(st.index) }
     fun setLocked(value: Boolean) {
         // Remove the old controls immediately rather than leaving clickable fading controls.
         target = null; drag = null; hud = null; sheet = null; st.locked = value; show = !value; poke++
     }
     LaunchedEffect(hud) { if (hud != null) { delay(900); hud = null } }
-    LaunchedEffect(st.index) { target = null; drag = null; hud = null; if (!st.locked) show = true; poke++ }
+    LaunchedEffect(st.index) {
+        if (previousIndex != st.index) { previousIndex = st.index; hud = null; if (!st.locked) show = true; poke++ }
+    }
     LaunchedEffect(show, poke, st.playing, sheet, drag, st.locked) {
         if (!st.locked && show && sheet == null && drag == null && st.playing) { delay(if (tv) 5000 else 3500); show = false }
     }
@@ -425,7 +428,7 @@ fun VideoControls(st: PlayState, act: PlayAct, a: Activity?, open: Sheet? = null
         val at = target
         val i = st.index
         if (at != null && !st.locked && sheet == null) {
-            delay(350)
+            settleSeek()
             if (!st.locked && st.index == i && sheet == null && target == at) latestAct.seek(at)
             target = null
         } else if (target != null) target = null

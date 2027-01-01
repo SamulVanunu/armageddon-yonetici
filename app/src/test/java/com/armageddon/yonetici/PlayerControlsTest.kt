@@ -26,6 +26,10 @@ import com.armageddon.yonetici.data.shiftPlayerSubtitle
 import com.armageddon.yonetici.data.validatePlayerSubtitleText
 import com.armageddon.yonetici.ui.*
 import java.io.ByteArrayInputStream
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -102,31 +106,43 @@ class PlayerControlsTest {
         override val inputMode = InputMode.Keyboard
         override fun requestInputMode(inputMode: InputMode) = true
     }
-    private fun show(st: PlayState, act: PlayAct, tv: Boolean = false) = rule.setContent {
+    private fun show(st: PlayState, act: PlayAct, tv: Boolean = false, settleSeek: (suspend () -> Unit)? = null) = rule.setContent {
         val mode = if (tv) remoteMode else LocalInputModeManager.current
-        ArmageddonTheme(true) { CompositionLocalProvider(LocalTv provides tv, LocalInputModeManager provides mode) { Box(Modifier.fillMaxSize()) { VideoControls(st, act, null) } } }
+        ArmageddonTheme(true) { CompositionLocalProvider(LocalTv provides tv, LocalInputModeManager provides mode) {
+            Box(Modifier.fillMaxSize()) { if (settleSeek == null) VideoControls(st, act, null) else VideoControls(st, act, null, settleSeek = settleSeek) }
+        } }
+    }
+    private fun waitForMain(condition: () -> Boolean) = rule.waitUntil(8000) {
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
+        condition()
+    }
+    @Test fun unlockedSeekExecutesThroughProductionDebounce() {
+        val st = state(); val seeks = CopyOnWriteArrayList<Long>()
+        show(st, actions(seek = { seeks += it }))
+        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).performClick()
+        waitForMain { seeks.isNotEmpty() }
+        rule.runOnIdle { assertEquals("ordinary unlocked seek must run once", listOf(30_000L), seeks.toList()) }
     }
     @Test fun seekAndLockCancelsPendingActionAndKeepsUnlockVisibleOnError() {
         val st = state()
-        val seeks = mutableListOf<Long>(); var toggles = 0
-        show(st, actions(seek = { seeks += it }, toggle = { toggles++ }))
-        // Verify the ordinary path actually seeks first, then prove a second pending seek is cancelled.
+        val seeks = CopyOnWriteArrayList<Long>(); var toggles = 0
+        val waiting = AtomicInteger()
+        val gate = CompletableDeferred<Unit>()
+        // Hold the real LaunchedEffect at its debounce boundary until the lock has actually engaged.
+        show(st, actions(seek = { seeks += it }, toggle = { toggles++ }), settleSeek = { waiting.incrementAndGet(); gate.await() })
         rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).performClick()
-        rule.mainClock.advanceTimeBy(500)
-        rule.runOnIdle { assertEquals(listOf(30_000L), seeks); seeks.clear() }
-        rule.mainClock.autoAdvance = false
-        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).performClick()
-        rule.mainClock.advanceTimeBy(16)
+        waitForMain { waiting.get() == 1 }
         rule.onNodeWithContentDescription(label(R.string.lock_screen)).performClick()
+        rule.runOnIdle { assertTrue("lock must engage while a real pending seek exists", st.locked) }
+        gate.complete(Unit)
         rule.mainClock.advanceTimeBy(600)
-        rule.runOnIdle { assertTrue(st.locked); assertTrue(seeks.isEmpty()); st.error = true }
-        rule.mainClock.advanceTimeBy(50)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS)
+        rule.runOnIdle { assertTrue(st.locked); assertTrue("locked pending action must be discarded", seeks.isEmpty()); st.error = true }
         rule.onNodeWithContentDescription(label(R.string.unlock_screen)).assertExists()
         rule.onNodeWithText(label(R.string.try_again)).assertDoesNotExist()
         rule.onNodeWithContentDescription(label(R.string.unlock_screen)).performClick()
-        rule.mainClock.advanceTimeBy(300)
-        rule.runOnIdle { assertFalse(st.locked); assertEquals(0, toggles) }
-        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.runOnIdle { assertFalse(st.locked); assertEquals(0, toggles); assertTrue(seeks.isEmpty()) }
         rule.onNodeWithText(label(R.string.try_again)).assertExists()
     }
     @Test @Config(qualifiers = "tr-w960dp-h540dp-land-television-xhdpi") fun lockedTvHardwareControlsAreIgnoredAndOkUnlocks() {
