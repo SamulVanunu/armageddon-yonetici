@@ -5,7 +5,7 @@
     <string name="pdf_page_error_detail">Belge açıldı ama bu sayfa çizilemedi.</string>
     <string name="pdf_goto">Sayfaya git</string>
     <string name="pdf_go">Git</string>
-    <string name="pdf_copy">Sayfaları birleştir / düzenle / çıkar (görsel PDF)</string>
+    <string name="pdf_copy">Sayfaları birleştir / düzenle / çıkar (özgün metin ve çizimler)</string>
     <string name="pdf_split">Seçili sayfaları ayrı PDF\'lere böl</string>
     <string name="pdf_to_images">Seçilen sayfaları JPEG olarak çıkar</string>
     <string name="pdf_small_copy">Daha düşük çözünürlüklü PDF kopyası</string>
@@ -20,7 +20,7 @@
     <string name="pdf_page_order">Sayfa seçimi ve sırası (isteğe bağlı)</string>
     <string name="pdf_page_order_hint">Tümü için boş bırak. En fazla 100 sayfa: 3,1,2:90,4-6 gibi. Numaralar tüm PDF kaynaklarının sırasıdır; silinecek sayfayı yazma.</string>
     <string name="pdf_rotate">Tüm sayfaları döndür</string>
-    <string name="pdf_note">Her sayfaya kısa görsel not (isteğe bağlı)</string>
+    <string name="pdf_note">Görsel not (eklenirse raster kopya oluşturur)</string>
     <string name="pdf_paper">Sayfa boyutu ve yönü</string>
     <string name="pdf_landscape">Yatay</string>
     <string name="pdf_portrait">Dikey</string>
@@ -87,4 +87,15 @@
     <string name="pdf_save_canceled">Kayıt tamamlanmadan iptal edildi.</string>
     <string name="pdf_saved_path">Kaydedildi: %1$s</string>
     <string name="pdf_reopen_after_save">Özgün belge değiştirildi. Yeni düzenleme için belgeyi kapatıp tekrar aç.</string>
+    <string name="pdf_vector_warning">Sayfaların özgün metin, görsel ve çizim içerikleri yeniden rasterleştirilmeden kopyalanır. Bağlantı, açıklama, yer imi ve belge üst verileri aktarılmaz. Şifreli, dijital imzalı, form içeren veya isteğe bağlı katmanlı belgeler bu modda kabul edilmez.</string>
+    <string name="pdf_vector_unsupported">Bu mod şifreli, imzalı, form veya katman içeren belgeyi desteklemiyor. Özgün belge korunuyor.</string>
+    <string name="pdf_vector_limit">PDF işlem sınırına ulaşıldı. Özgün dosya korunuyor.</string>
+    <string name="pdf_search">PDF içinde ara</string>
+    <string name="pdf_search_query">Aranacak metin</string>
+    <string name="pdf_search_explainer">Cihazdaki gerçek metin katmanında arar (OCR değildir). İlk 500 sayfa, süre ve metin sınırları içinde taranır.</string>
+    <string name="pdf_search_failed">Belgenin metni okunamadı.</string>
+    <string name="pdf_search_partial">Kısmi sonuç: %1$d / %2$d sayfa tarandı. Diğer sayfalar kontrol edilmedi.</string>
+    <string name="pdf_search_no_text">Metin katmanı bulunamadı. Taranmış/görsel PDF olabilir; OCR yapılmadı.</string>
+    <string name="pdf_search_no_match">Taranan sayfalarda eşleşme yok.</string>
+    <string name="pdf_search_count">%1$d eşleşen sayfa. Gitmek için dokun.</string>
 </resources>

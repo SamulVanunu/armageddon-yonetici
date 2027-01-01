@@ -390,6 +390,10 @@ internal object PdfWork {
                        val paper: Paper = A4, val quality: Int = 85, val annotation: String = "",
                        val text: String = "", val marks: List<PageMarks> = emptyList())
 
+    /** The visual note/mark tools retain their explicit raster path; ordinary page edits preserve content. */
+    fun preservesPageContent(options: Options): Boolean =
+        options.operation in listOf(Operation.COPY, Operation.SPLIT) && options.annotation.isBlank() && options.marks.isEmpty()
+
     fun multiOutput(operation: Operation): Boolean = operation == Operation.SPLIT || operation == Operation.IMAGES
 
     /** Produce exactly one staged PDF, or an intentional split/image export folder.
@@ -434,7 +438,9 @@ internal object PdfWork {
                     }
                     else -> {
                         require(files.isNotEmpty())
-                        Pages(files).use { p ->
+                        if (preservesPageContent(options)) {
+                            PdfVector.edit(context, files, staged, options)
+                        } else Pages(files).use { p ->
                             val selected = parseOrder(options.order, p.count)
                             val small = options.operation == Operation.SMALL_COPY
                             val width = if (small) 850 else if (options.quality < 70) 1150 else 2000

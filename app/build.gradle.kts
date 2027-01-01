@@ -88,6 +88,15 @@ dependencies {
     implementation("commons-net:commons-net:3.11.1")
     implementation("eu.agno3.jcifs:jcifs-ng:2.1.10")
     implementation("net.lingala.zip4j:zip4j:2.11.5")
+    // Align PDFBox Android's crypto dependencies with jcifs (bcprov-jdk18on 1.76).
+    // Encrypted PDFs are not accepted by the content editor or search.
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+        exclude(group = "org.bouncycastle", module = "bcpkix-jdk15to18")
+        exclude(group = "org.bouncycastle", module = "bcutil-jdk15to18")
+    }
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.76")
+    implementation("org.bouncycastle:bcutil-jdk18on:1.76")
     implementation("org.apache.commons:commons-compress:1.28.0")
     implementation("org.tukaani:xz:1.10")
     implementation("me.zhanghai.android.libarchive:library:1.1.6")

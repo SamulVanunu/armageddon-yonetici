@@ -5,7 +5,7 @@
     <string name="pdf_page_error_detail">The document opened, but this page could not be rendered.</string>
     <string name="pdf_goto">Go to page</string>
     <string name="pdf_go">Go</string>
-    <string name="pdf_copy">Combine / edit / extract pages as PDF images</string>
+    <string name="pdf_copy">Combine / edit / extract pages (original text and graphics)</string>
     <string name="pdf_split">Split selected pages into separate PDFs</string>
     <string name="pdf_to_images">Export selected pages as JPEG</string>
     <string name="pdf_small_copy">Lower-resolution PDF copy</string>
@@ -20,7 +20,7 @@
     <string name="pdf_page_order">Pages and order (optional)</string>
     <string name="pdf_page_order_hint">Leave empty for all pages. Enter up to 100 pages, such as 3,1,2:90,4-6. Numbers refer to all input PDFs in order; omit pages to remove them.</string>
     <string name="pdf_rotate">Rotate all pages</string>
-    <string name="pdf_note">Short visual note on each page (optional)</string>
+    <string name="pdf_note">Visual note (adding it makes an image-only copy)</string>
     <string name="pdf_paper">Paper size and orientation</string>
     <string name="pdf_landscape">Landscape</string>
     <string name="pdf_portrait">Portrait</string>
@@ -87,4 +87,15 @@
     <string name="pdf_save_canceled">Save canceled before completion.</string>
     <string name="pdf_saved_path">Saved: %1$s</string>
     <string name="pdf_reopen_after_save">The original was replaced. Close and reopen the document before making another edit.</string>
+    <string name="pdf_vector_warning">Original page text, images and graphics are copied without rasterization. Links, annotations, bookmarks and document metadata are not copied. Encrypted, signed, form-based or optional-layer documents are not accepted in this mode.</string>
+    <string name="pdf_vector_unsupported">This mode does not support encrypted, signed, form-based or layered documents. The original is unchanged.</string>
+    <string name="pdf_vector_limit">PDF processing limit reached. The original is unchanged.</string>
+    <string name="pdf_search">Search PDF</string>
+    <string name="pdf_search_query">Search text</string>
+    <string name="pdf_search_explainer">Searches the actual local text layer (not OCR). Scans up to the first 500 pages, within time and text limits.</string>
+    <string name="pdf_search_failed">The document text could not be read.</string>
+    <string name="pdf_search_partial">Partial results: %1$d / %2$d pages scanned. Remaining pages were not checked.</string>
+    <string name="pdf_search_no_text">No text layer was found. This may be a scanned/image PDF; OCR was not performed.</string>
+    <string name="pdf_search_no_match">No match on the scanned pages.</string>
+    <string name="pdf_search_count">%1$d matching pages. Choose a page to jump to.</string>
 </resources>

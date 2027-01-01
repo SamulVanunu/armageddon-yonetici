@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -70,6 +71,7 @@ import com.armageddon.yonetici.R
 import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.PdfWork
 import com.armageddon.yonetici.data.PdfSave
+import com.armageddon.yonetici.data.PdfVector
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -105,6 +107,7 @@ private fun PdfReaderContent(vm: Vm, s: Screen.Pdf) {
     var zoom by remember { mutableFloatStateOf(1f) }
     var showTools by remember { mutableStateOf(false) }
     var goto by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf(false) }
     var drawPage by remember { mutableStateOf<Int?>(null) }
     val doc by key(openAttempt) {
         produceState<Result<Pair<PdfWork.Reader, Int>>?>(null, openAttempt) {
@@ -146,6 +149,7 @@ private fun PdfReaderContent(vm: Vm, s: Screen.Pdf) {
             if (!s.secure) {
                 Ic(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.open_with), openAnother)
                 Ic(Icons.Rounded.Build, stringResource(R.string.pdf_tools), { showTools = true })
+                Ic(Icons.Rounded.Search, stringResource(R.string.pdf_search), { search = true }, enabled = reader != null)
                 Ic(Icons.Outlined.Share, stringResource(R.string.share), { share(context, listOf(FileItem.from(file))) })
             }
         }
@@ -244,6 +248,7 @@ private fun PdfReaderContent(vm: Vm, s: Screen.Pdf) {
     if (!s.secure) drawPage?.let { PdfAnnotationDialog(file, it, onOriginalSaved = {
         openAttempt++; vm.ops.say(context.getString(R.string.pdf_saved_path, file.absolutePath))
     }) { drawPage = null } }
+    if (search && !s.secure && reader != null) PdfSearchDialog(file, onPage = { move(it); search = false }, onClose = { search = false })
     if (goto && total > 0) {
         var number by remember { mutableStateOf((current + 1).toString()) }
         val target = number.toIntOrNull()?.takeIf { it in 1..total }
@@ -415,6 +420,8 @@ private fun pdfDownloads(): File {
 private fun pdfSaveError(error: Exception): Int = when (error) {
     is java.nio.file.FileAlreadyExistsException -> R.string.pdf_destination_exists
     is java.nio.file.AtomicMoveNotSupportedException -> R.string.pdf_atomic_unavailable
+    is PdfVector.UnsupportedDocument -> R.string.pdf_vector_unsupported
+    is PdfVector.Limit -> R.string.pdf_vector_limit
     is PdfSave.ChangedDestinationException -> R.string.pdf_destination_changed
     is java.nio.file.AccessDeniedException, is SecurityException -> R.string.pdf_destination_denied
     else -> R.string.pdf_tool_failed
@@ -667,7 +674,8 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOri
                                     Text(stringResource(opName(op)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 }
                             }
-                    if (pdfMode && !removeMode) PdfInfoCard(stringResource(R.string.pdf_raster_warning))
+                    val vectorEdit = op in listOf(PdfWork.Operation.COPY, PdfWork.Operation.SPLIT) && note.isBlank()
+                    if (pdfMode && !removeMode) PdfInfoCard(stringResource(if (vectorEdit) R.string.pdf_vector_warning else R.string.pdf_raster_warning))
                     if (pdfMode && !removeMode && initialPageCount != null && initialPageCount > PdfWork.MAX_PAGES) PdfInfoCard(stringResource(R.string.pdf_large_select_pages, initialPageCount))
                     if (pdfMode && initial != null) PdfInfoCard(stringResource(R.string.pdf_first_file, initial.name), Icons.Rounded.PictureAsPdf)
                     if (!textMode && !(removeMode && initial != null)) {
@@ -726,7 +734,7 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOri
                     }
                     if (textMode) OutlinedTextField(inputText, { inputText = it.take(PdfWork.MAX_TEXT) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
                         label = { Text(stringResource(R.string.pdf_text)) }, minLines = 4)
-                    if (!textMode && !removeMode) {
+                    if (!textMode && !removeMode && !vectorEdit) {
                         Text(stringResource(R.string.pdf_quality, quality.toInt()))
                         Slider(quality, { quality = it }, valueRange = 40f..95f, enabled = !busy)
                     }
