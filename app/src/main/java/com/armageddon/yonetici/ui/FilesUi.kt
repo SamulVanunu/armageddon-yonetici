@@ -225,8 +225,8 @@ fun BrowserScreen(vm: Vm) {
         Column(Modifier.fillMaxSize()) {
             if (offerAccess) TextBtn(stringResource(R.string.restricted_access), { showAccess = true })
             if (!vm.selecting && !restricted && vm.clip == null && vm.placeJob == null && vm.extractJob == null) Row {
-                TextBtn(stringResource(R.string.dual_pane), { vm.open(Screen.DualPane(path)) })
-                TextBtn(stringResource(R.string.operation_history), { vm.open(Screen.OperationHistory) })
+                TextBtn(stringResource(R.string.ft_dual_pane), { vm.open(Screen.DualPane(path)) })
+                TextBtn(stringResource(R.string.ft_operation_history), { vm.open(Screen.OperationHistory) })
             }
             TvFiles(vm, path, if (path == root) crumb[0] else File(path).name, if (path == root) null else crumb.joinToString("  ›  "), items != null, items?.second, stringResource(if (items != null && items.second == null) R.string.cannot_open_folder else R.string.empty_folder), path)
         }
@@ -243,8 +243,8 @@ fun BrowserScreen(vm: Vm) {
                     it(R.string.select) { vm.startSelecting() }
                     it(R.string.sort) { vm.dialog = Dialog.SortMenu }
                     it(R.string.new_tab) { vm.newTab(vol?.root ?: vm.internalRoot) }
-                    if (!restricted && vm.clip == null && vm.placeJob == null && vm.extractJob == null) it(R.string.dual_pane) { vm.open(Screen.DualPane(path)) }
-                    it(R.string.operation_history) { vm.open(Screen.OperationHistory) }
+                    if (!restricted && vm.clip == null && vm.placeJob == null && vm.extractJob == null) it(R.string.ft_dual_pane) { vm.open(Screen.DualPane(path)) }
+                    it(R.string.ft_operation_history) { vm.open(Screen.OperationHistory) }
                     it(if (path in s.favorites) R.string.unfavorite else R.string.favorite_folder) { vm.prefs.toggleFavorite(path) }
                     it(if (s.showHidden) R.string.hide_hidden else R.string.show_hidden) { vm.prefs.update { it.copy(showHidden = !it.showHidden) } }
                 }

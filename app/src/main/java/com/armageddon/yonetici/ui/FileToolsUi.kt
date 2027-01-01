@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,15 +60,15 @@ fun BatchRenameDialog(vm: Vm, selected: List<FileItem>, close: () -> Unit) {
     }
     val rows = snapshot?.takeIf { it.input == input }?.rows
     val canApply = rows != null && rows.all { it.problem == null } && rows.any { it.source.name != it.destination?.name }
-    val previewHelp = stringResource(R.string.batch_rename_help)
-    Box2(stringResource(R.string.batch_rename), close, {
+    val previewHelp = stringResource(R.string.ft_batch_rename_help)
+    Box2(stringResource(R.string.ft_batch_rename), close, {
         MainBtn(stringResource(R.string.save), {
             val plan = rows ?: return@MainBtn
             vm.clearSelection(); close()
             vm.ops.run(R.string.op_renaming, { result: BatchRenameResult ->
                 result.moved.forEach { (old, new) -> vm.prefs.moved(old.path, new.path) }
                 Msg(vm.app.loc.getString(
-                    when { result.cancelled -> R.string.batch_cancelled; result.failed -> R.string.batch_failed; else -> R.string.batch_completed },
+                    when { result.cancelled -> R.string.ft_batch_cancelled; result.failed -> R.string.ft_batch_failed; else -> R.string.ft_batch_completed },
                     result.moved.size))
             }, history = HistoryKind.RENAME, historyStatus = { result ->
                 when {
@@ -79,24 +81,24 @@ fun BatchRenameDialog(vm: Vm, selected: List<FileItem>, close: () -> Unit) {
     }, keep = true) {
         Text(previewHelp, fontSize = 14.sp)
         if (files.size !in 2..200) {
-            Text(stringResource(R.string.batch_limit), color = Danger, modifier = Modifier.padding(top = 12.dp))
+            Text(stringResource(R.string.ft_batch_limit), color = Danger, modifier = Modifier.padding(top = 12.dp))
             return@Box2
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(numbering, { numbering = true }); Text(stringResource(R.string.batch_number))
-            RadioButton(!numbering, { numbering = false }); Text(stringResource(R.string.batch_replace))
+            RadioButton(numbering, { numbering = true }); Text(stringResource(R.string.ft_batch_number))
+            RadioButton(!numbering, { numbering = false }); Text(stringResource(R.string.ft_batch_replace))
         }
         if (numbering) {
-            OutlinedTextField(prefix, { prefix = it }, label = { Text(stringResource(R.string.batch_prefix)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(prefix, { prefix = it }, label = { Text(stringResource(R.string.ft_batch_prefix)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(start, { start = it }, label = { Text(stringResource(R.string.batch_first)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-                OutlinedTextField(digits, { digits = it }, label = { Text(stringResource(R.string.batch_digits)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                OutlinedTextField(start, { start = it }, label = { Text(stringResource(R.string.ft_batch_first)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                OutlinedTextField(digits, { digits = it }, label = { Text(stringResource(R.string.ft_batch_digits)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
             }
         } else {
-            OutlinedTextField(find, { find = it }, label = { Text(stringResource(R.string.batch_find)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(replacement, { replacement = it }, label = { Text(stringResource(R.string.batch_replace_with)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(find, { find = it }, label = { Text(stringResource(R.string.ft_batch_find)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(replacement, { replacement = it }, label = { Text(stringResource(R.string.ft_batch_replace_with)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
-        Text(stringResource(R.string.batch_preview), color = ak.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+        Text(stringResource(R.string.ft_batch_preview), color = ak.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
         if (rows == null && valid) CircularProgressIndicator(modifier = Modifier.size(24.dp))
         rows?.forEach { row ->
             Text(row.source.name, color = ak.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
@@ -104,9 +106,9 @@ fun BatchRenameDialog(vm: Vm, selected: List<FileItem>, close: () -> Unit) {
             row.problem?.let {
                 Text(stringResource(when (it) {
                     RenameProblem.INVALID -> R.string.bad_name
-                    RenameProblem.CONFLICT -> R.string.batch_conflict
-                    RenameProblem.UNAVAILABLE -> R.string.batch_unavailable
-                    RenameProblem.MIXED_FOLDER -> R.string.batch_same_folder
+                    RenameProblem.CONFLICT -> R.string.ft_batch_conflict
+                    RenameProblem.UNAVAILABLE -> R.string.ft_batch_unavailable
+                    RenameProblem.MIXED_FOLDER -> R.string.ft_batch_same_folder
                 }), color = Danger, fontSize = 13.sp)
             }
         }
@@ -128,7 +130,7 @@ fun ChecksumDialog(file: File, close: () -> Unit) {
     var expected by rememberSaveable { mutableStateOf("") }
     val hash = result?.getOrNull()
     val normalized = FileChecksum.normalise(expected)
-    Box2(stringResource(R.string.checksum_title), close, {
+    Box2(stringResource(R.string.ft_checksum_title), close, {
         MainBtn(stringResource(R.string.copy), {
             hash?.let { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("SHA-256", it)) }
         }, enabled = hash != null)
@@ -136,15 +138,15 @@ fun ChecksumDialog(file: File, close: () -> Unit) {
         Text(file.name, fontWeight = FontWeight.SemiBold, color = ak.text)
         when {
             result == null -> CircularProgressIndicator(modifier = Modifier.padding(vertical = 12.dp).size(28.dp))
-            hash == null -> Text(stringResource(R.string.checksum_failed), color = Danger, modifier = Modifier.padding(vertical = 10.dp))
+            hash == null -> Text(stringResource(R.string.ft_checksum_failed), color = Danger, modifier = Modifier.padding(vertical = 10.dp))
             else -> SelectionContainer { Text(hash, fontFamily = FontFamily.Monospace, modifier = Modifier.padding(vertical = 12.dp), color = ak.text) }
         }
-        OutlinedTextField(expected, { if (it.length <= 100) expected = it }, label = { Text(stringResource(R.string.checksum_expected)) }, modifier = Modifier.fillMaxWidth(), singleLine = true, isError = expected.isNotBlank() && normalized == null)
+        OutlinedTextField(expected, { if (it.length <= 100) expected = it }, label = { Text(stringResource(R.string.ft_checksum_expected)) }, modifier = Modifier.fillMaxWidth(), singleLine = true, isError = expected.isNotBlank() && normalized == null)
         if (expected.isNotBlank()) Text(stringResource(when {
-            normalized == null -> R.string.checksum_invalid
-            hash == null -> R.string.checksum_wait
-            normalized == hash -> R.string.checksum_match
-            else -> R.string.checksum_mismatch
+            normalized == null -> R.string.ft_checksum_invalid
+            hash == null -> R.string.ft_checksum_wait
+            normalized == hash -> R.string.ft_checksum_match
+            else -> R.string.ft_checksum_mismatch
         }), color = if (hash != null && normalized == hash) ak.text else Danger, modifier = Modifier.padding(top = 8.dp))
     }
 }
@@ -155,11 +157,11 @@ fun OperationHistoryScreen(vm: Vm) {
     LaunchedEffect(Unit) { vm.ops.history.refresh() }
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        TopBar(stringResource(R.string.operation_history), { vm.back() }) {
-            if (entries.isNotEmpty()) TextBtn(stringResource(R.string.history_clear), { confirm = true })
+        TopBar(stringResource(R.string.ft_operation_history), { vm.back() }) {
+            if (entries.isNotEmpty()) TextBtn(stringResource(R.string.ft_history_clear), { confirm = true })
         }
-        Text(stringResource(R.string.history_privacy), color = ak.dim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 14.sp)
-        if (entries.isEmpty()) Text(stringResource(R.string.history_empty), color = ak.dim, modifier = Modifier.padding(16.dp))
+        Text(stringResource(R.string.ft_history_privacy), color = ak.dim, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontSize = 14.sp)
+        if (entries.isEmpty()) Text(stringResource(R.string.ft_history_empty), color = ak.dim, modifier = Modifier.padding(16.dp))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(entries) { entry ->
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(ak.card).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -168,24 +170,24 @@ fun OperationHistoryScreen(vm: Vm) {
                             HistoryKind.COPY -> R.string.copy
                             HistoryKind.MOVE -> R.string.move
                             HistoryKind.DELETE -> R.string.delete
-                            HistoryKind.RESTORE -> R.string.history_restore
+                            HistoryKind.RESTORE -> R.string.ft_history_restore
                             HistoryKind.RENAME -> R.string.rename
                         }), color = ak.text, fontWeight = FontWeight.SemiBold)
                         Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(entry.timestamp)), color = ak.dim, fontSize = 14.sp)
                     }
                     Text(stringResource(when (entry.status) {
-                        HistoryStatus.COMPLETED -> R.string.history_success
-                        HistoryStatus.FAILED -> R.string.history_failed
+                        HistoryStatus.COMPLETED -> R.string.ft_history_success
+                        HistoryStatus.FAILED -> R.string.ft_history_failed
                         HistoryStatus.CANCELLED -> R.string.cancelled
-                        HistoryStatus.PERMISSION -> R.string.history_permission
+                        HistoryStatus.PERMISSION -> R.string.ft_history_permission
                     }), color = if (entry.status == HistoryStatus.FAILED) Danger else ak.dim)
                 }
             }
         }
     }
-    if (confirm) Box2(stringResource(R.string.history_clear), { confirm = false }, {
-        MainBtn(stringResource(R.string.history_clear), { vm.ops.history.clear(); confirm = false }, danger = true)
-    }) { Text(stringResource(R.string.history_clear_confirm)) }
+    if (confirm) Box2(stringResource(R.string.ft_history_clear), { confirm = false }, {
+        MainBtn(stringResource(R.string.ft_history_clear), { vm.ops.history.clear(); confirm = false }, danger = true)
+    }) { Text(stringResource(R.string.ft_history_clear_confirm)) }
 }
 
 internal fun paneDirectory(path: String, roots: List<String>): Boolean {
@@ -209,10 +211,10 @@ fun DualPaneScreen(vm: Vm, initial: String) {
     val roots = vm.roots.ifEmpty { listOf(vm.internalRoot) }
     val busy by vm.ops.state.collectAsState()
     Column(Modifier.fillMaxSize()) {
-        TopBar(stringResource(R.string.dual_pane), { vm.back() }) {
+        TopBar(stringResource(R.string.ft_dual_pane), { vm.back() }) {
             if (vm.clip != null) TextBtn(stringResource(R.string.cancel), { vm.clip = null })
         }
-        Text(stringResource(R.string.dual_help), color = ak.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+        Text(stringResource(R.string.ft_dual_help), color = ak.dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         BoxWithConstraints(Modifier.weight(1f)) {
             if (maxWidth >= 600.dp || LocalTv.current) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -260,7 +262,7 @@ private fun DualPane(vm: Vm, path: String, other: String, roots: List<String>, b
             }
             Spacer(Modifier.weight(1f))
             val parent = File(path).parent
-            TextBtn(stringResource(R.string.dual_parent), { if (parent != null && paneDirectory(parent, roots)) navigate(parent) })
+            TextBtn(stringResource(R.string.ft_dual_parent), { if (parent != null && paneDirectory(parent, roots)) navigate(parent) })
         }
         Text(vm.placeName(path), color = ak.text, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.padding(horizontal = 6.dp))
         if (current == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -269,7 +271,8 @@ private fun DualPane(vm: Vm, path: String, other: String, roots: List<String>, b
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(files, key = { it.path }) { item ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(item.path in selected, { checked -> selected = if (checked) selected + item.path else selected - item.path }, enabled = !busy)
+                    val selectionLabel = stringResource(R.string.ft_dual_select_file, item.name)
+                    Checkbox(item.path in selected, { checked -> selected = if (checked) selected + item.path else selected - item.path }, modifier = Modifier.semantics { contentDescription = selectionLabel }, enabled = !busy)
                     Row(Modifier.weight(1f).tvRing(RoundedCornerShape(8.dp)).clickable {
                         if (item.isDir) {
                             if (paneDirectory(item.path, roots)) navigate(item.path) else vm.ops.say(vm.app.loc.getString(R.string.cannot_open_folder))
@@ -283,8 +286,8 @@ private fun DualPane(vm: Vm, path: String, other: String, roots: List<String>, b
         }
         Text(stringResource(R.string.n_selected, chosen.size), fontSize = 13.sp, color = ak.dim)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button({ move(false) }, Modifier.weight(1f), enabled = canTransfer) { Text(stringResource(R.string.dual_copy), fontSize = 12.sp, maxLines = 2) }
-            Button({ move(true) }, Modifier.weight(1f), enabled = canTransfer) { Text(stringResource(R.string.dual_move), fontSize = 12.sp, maxLines = 2) }
+            Button({ move(false) }, Modifier.weight(1f), enabled = canTransfer) { Text(stringResource(R.string.ft_dual_copy), fontSize = 12.sp, maxLines = 2) }
+            Button({ move(true) }, Modifier.weight(1f), enabled = canTransfer) { Text(stringResource(R.string.ft_dual_move), fontSize = 12.sp, maxLines = 2) }
         }
     }
 }
