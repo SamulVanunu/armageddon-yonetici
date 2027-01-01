@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.ViewColumn
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -86,6 +88,9 @@ val quick = listOf(
     Shortcut("zip", R.string.zip, Icons.Rounded.FolderZip, Color(0xFF3C83FF)) { it.open(Screen.Files(Category.ZIP)) },
 )
 val allShortcuts = quick + listOf(
+    Shortcut("pdf_tools", R.string.pdf_tools, Icons.Rounded.PictureAsPdf, Color(0xFFE65D65)) { it.dialog = Dialog.PdfTools },
+    Shortcut("dual_pane", R.string.ft_dual_pane, Icons.Rounded.ViewColumn, Color(0xFF3692FF)) { it.open(Screen.DualPane(it.internalRoot)) },
+    Shortcut("operation_history", R.string.ft_operation_history, Icons.Rounded.History, Color(0xFF3692FF)) { it.open(Screen.OperationHistory) },
     Shortcut("apps", R.string.apps, Icons.Rounded.Apps, Color(0xFF2FB56C)) { it.open(Screen.Apps) },
     Shortcut("near_short", R.string.near_short, Icons.Rounded.Sensors, Color(0xFF3F9CFF)) { it.outgoing = emptyList(); it.open(Screen.Nearby) },
     Shortcut("apks", R.string.apks, Icons.Rounded.Android, Color(0xFF4B8DF0)) { it.open(Screen.Files(Category.APK)) },

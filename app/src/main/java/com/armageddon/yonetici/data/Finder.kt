@@ -15,7 +15,7 @@ object Finder {
             val dir = stack.removeFirst()
             val kids = dir.listFiles() ?: continue
             for (f in kids) {
-                if (f.name == Trash.DIR || (!hidden && f.name.startsWith("."))) continue
+                if (Trash.isManagedFolder(f.name) || (!hidden && f.name.startsWith("."))) continue
                 if (foldText(f.name).contains(q) && !onHit(FileItem.from(f))) return
                 if (f.isDirectory) stack.addLast(f)
             }

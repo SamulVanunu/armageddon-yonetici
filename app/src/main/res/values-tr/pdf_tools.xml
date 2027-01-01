@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdf_tools">PDF Araçları</string>
+    <string name="pdf_page_failed">Bu sayfa gösterilemedi</string>
+    <string name="pdf_page_error_detail">Belge açıldı ama bu sayfa çizilemedi.</string>
+    <string name="pdf_goto">Sayfaya git</string>
+    <string name="pdf_go">Git</string>
+    <string name="pdf_copy">Sayfaları birleştir / düzenle / çıkar (görsel PDF)</string>
+    <string name="pdf_split">Seçili sayfaları ayrı PDF\'lere böl</string>
+    <string name="pdf_to_images">Seçilen sayfaları JPEG olarak çıkar</string>
+    <string name="pdf_small_copy">Daha düşük çözünürlüklü PDF kopyası</string>
+    <string name="pdf_from_images">Görsellerden PDF</string>
+    <string name="pdf_from_text">Metinden PDF</string>
+    <string name="pdf_tools_description">İndirilenler içinde yeni bir klasöre kaydedilir. Kaynak dosyalar değiştirilmez.</string>
+    <string name="pdf_raster_warning">PDF sayfa işlemleri görsel kopya oluşturur: metin seçme, form, bağlantı, dijital imza ve özgün kalite kaybolabilir. Daha küçük kopyanın dosya boyutunu azaltacağı garanti edilmez.</string>
+    <string name="pdf_first_file">İlk kaynak: %1$s</string>
+    <string name="pdf_select_images">Görsel ekle</string>
+    <string name="pdf_select_pdfs">PDF ekle</string>
+    <string name="pdf_camera">Fotoğraf çek</string>
+    <string name="pdf_page_order">Sayfa seçimi ve sırası (isteğe bağlı)</string>
+    <string name="pdf_page_order_hint">Tümü için boş bırak. En fazla 100 sayfa: 3,1,2:90,4-6 gibi. Numaralar tüm PDF kaynaklarının sırasıdır; silinecek sayfayı yazma.</string>
+    <string name="pdf_rotate">Tüm sayfaları döndür</string>
+    <string name="pdf_note">Her sayfaya kısa görsel not (isteğe bağlı)</string>
+    <string name="pdf_paper">Sayfa boyutu ve yönü</string>
+    <string name="pdf_landscape">Yatay</string>
+    <string name="pdf_portrait">Dikey</string>
+    <string name="pdf_text">Metin</string>
+    <string name="pdf_quality">JPEG kalitesi: %1$d</string>
+    <string name="pdf_tool_failed">Kopya oluşturulamadı. Dosyayı, sayfa numaralarını, parola korumasını ve boş alanı denetle. Kaynak değişmedi.</string>
+    <string name="pdf_saved">İndirilenler/%1$s klasörüne kaydedildi</string>
+    <string name="pdf_close">Kapat</string>
+    <string name="pdf_save_copy">Kopya oluştur</string>
+    <string name="pdf_remove_password">Bilinen parolayı kaldır (Android 15+)</string>
+    <string name="pdf_known_password">Mevcut PDF parolası</string>
+    <string name="pdf_password_warning">Doğru mevcut parola gerekir. Yeni kopya şifresiz olur; kaydetme dijital imzayı geçersiz kılabilir. Özgün dosya korumalı kalır.</string>
+    <string name="pdf_draw">Sayfaya çiz / işaretle</string>
+    <string name="pdf_pen">Kalem</string>
+    <string name="pdf_marker">Görsel vurgulama</string>
+    <string name="pdf_visual_signature">El yazısı imza</string>
+    <string name="pdf_undo_mark">Geri al</string>
+    <string name="pdf_clear_marks">Temizle</string>
+    <string name="pdf_draw_warning">Serbest çizimdir; metin seçerek vurgulama veya dijital imza değildir. Görsel PDF kopyası kaydedilir; özgün dosya korunur (en fazla 100 sayfa).</string>
+    <string name="pdf_only_annotated_page">Yalnızca işaretlenen sayfayı kaydet</string>
+</resources>

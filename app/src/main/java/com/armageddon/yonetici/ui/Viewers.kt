@@ -196,59 +196,6 @@ fun mediaItem(c: android.content.Context, path: String, subs: Boolean): MediaIte
     return b.build()
 }
 
-private class PdfDoc(path: String) {
-    private val fd = ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
-    private val r = try { PdfRenderer(fd) } catch (t: Throwable) { fd.close(); throw t }
-    private val lock = Mutex()
-    private var closed = false
-    val ratios: List<Float> = List(r.pageCount) { i -> r.openPage(i).use { it.height.toFloat() / it.width } }
-    suspend fun page(i: Int, w: Int): Bitmap? = lock.withLock {
-        if (closed) return null
-        r.openPage(i).use { p ->
-            Bitmap.createBitmap(w, (w * ratios[i]).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { it.eraseColor(android.graphics.Color.WHITE); p.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) }
-        }
-    }
-    suspend fun close() = lock.withLock { if (!closed) { closed = true; r.close(); fd.close() } }
-}
-
-@Composable
-fun PdfScreen(vm: Vm, s: Screen.Pdf) {
-    val doc by produceState<Result<PdfDoc>?>(null, s.path) { value = withContext(Dispatchers.IO) { runCatching { PdfDoc(s.path) } } }
-    DisposableEffect(doc) { onDispose { doc?.getOrNull()?.let { d -> Thread { kotlinx.coroutines.runBlocking { d.close() } }.start() } } }
-    val list = rememberLazyListState()
-    var zoom by remember { mutableFloatStateOf(1f) }
-    val c = LocalContext.current
-    Column(Modifier.fillMaxSize()) {
-        val d = doc?.getOrNull()
-        TopBar(File(s.path).name, { vm.back() }) {
-            if (d != null) Text("${(list.firstVisibleItemIndex + 1).coerceAtMost(d.ratios.size)}/${d.ratios.size}", Modifier.padding(horizontal = 10.dp), color = ak.dim, fontSize = 15.sp)
-            if (!s.secure) Ic(Icons.Outlined.Share, stringResource(R.string.share), { share(c, listOf(FileItem.from(File(s.path)))) })
-        }
-        when {
-            doc == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            d == null -> Empty(Icons.Rounded.PictureAsPdf, stringResource(R.string.cannot_show), stringResource(R.string.pdf_locked)) { if (!s.secure) MainBtn(stringResource(R.string.open_with), { if (!openExternal(c, s.path)) vm.ops.say(vm.app.loc.getString(R.string.no_app)) }) }
-            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                val w = maxWidth * zoom
-                val px = with(LocalDensity.current) { w.roundToPx() }.coerceAtMost(2600)
-                LazyColumn(
-                    Modifier.tvScroll(list).fillMaxHeight().horizontalScroll(rememberScrollState()).width(w).pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(false)
-                            do { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); if (e.changes.count { it.pressed } > 1) { zoom = (zoom * e.calculateZoom()).coerceIn(1f, 4f); e.changes.forEach { it.consume() } } } while (e.changes.any { it.pressed })
-                        }
-                    }, list, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    itemsIndexed(d.ratios) { i, ratio ->
-                        var bmp by remember { mutableStateOf<Bitmap?>(null) }
-                        androidx.compose.runtime.LaunchedEffect(px) { if (bmp != null) kotlinx.coroutines.delay(200); bmp = withContext(Dispatchers.IO) { runCatching { d.page(i, px) }.getOrNull() } ?: bmp }
-                        Box(Modifier.width(w).height(w * ratio).background(Color.White)) { bmp?.let { Image(it.asImageBitmap(), stringResource(R.string.page_n, i + 1), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) } }
-                    }
-                }
-            }
-        }
-    }
-}
-
 private const val TEXT_LIMIT = 2_000_000
 
 /** Önce UTF-8 dener; olmazsa eski Türkçe Windows kodlamasına geçer. */

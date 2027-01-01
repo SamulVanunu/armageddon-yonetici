@@ -20,8 +20,8 @@ android {
         applicationId = "com.armageddon.yonetici"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.3.2"
+        versionCode = 10
+        versionName = "1.3.3"
         // Bulut geçici olarak kapalı. Ortamda tanımlı olsa bile APK içine kimlik ekleme.
         listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"\"") }
         buildConfigField("boolean", "GOOGLE_DRIVE", "false")

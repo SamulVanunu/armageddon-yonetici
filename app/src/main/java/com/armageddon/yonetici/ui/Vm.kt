@@ -28,6 +28,8 @@ import com.armageddon.yonetici.data.Disk
 import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.hiddenByXiaomi
 import com.armageddon.yonetici.data.FileOps
+import com.armageddon.yonetici.data.HistoryKind
+import com.armageddon.yonetici.data.HistoryStatus
 import com.armageddon.yonetici.data.Kind
 import com.armageddon.yonetici.data.PasswordNeeded
 import com.armageddon.yonetici.data.Server
@@ -50,6 +52,8 @@ enum class Tab(@param:StringRes val label: Int) { HOME(R.string.tab_home), CATEG
 sealed interface Screen {
     data object Main : Screen
     data object Browser : Screen
+    data class DualPane(val initial: String) : Screen
+    data object OperationHistory : Screen
     data object Search : Screen
     data class Files(val cat: Category) : Screen
     data object Favorites : Screen
@@ -74,6 +78,9 @@ sealed interface Screen {
 
 sealed interface Dialog {
     data class Rename(val item: FileItem) : Dialog
+    data class BatchRename(val items: List<FileItem>) : Dialog
+    data class Checksum(val file: File) : Dialog
+    data object PdfTools : Dialog
     data class NewFolder(val dir: String) : Dialog
     data class NewFile(val dir: String) : Dialog
     data class Compress(val items: List<FileItem>) : Dialog
@@ -315,6 +322,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
                     Dialog.Conflicts(files, d, c.cut, FileOps.inspect(files, d))
                 }
             } catch (e: java.io.IOException) {
+                runCatching { ops.history.append(if (c.cut) HistoryKind.MOVE else HistoryKind.COPY, HistoryStatus.FAILED) }
                 ops.say(ops.errorText(e))
                 return@launch
             }
@@ -333,7 +341,7 @@ class Vm(application: Application) : AndroidViewModel(application) {
             val skipped = plan.files.size - count
             val message = app.loc.resources.getQuantityString(if (plan.move) R.plurals.moved else R.plurals.copied, count, count)
             Msg(if (skipped == 0) message else message + " " + str(R.string.skip_count, skipped))
-        }, canPause = true) { p -> FileOps.transfer(plan.files, plan.dest, plan.move, plan.collisions, choices, p) }
+        }, canPause = true, history = if (plan.move) HistoryKind.MOVE else HistoryKind.COPY) { p -> FileOps.transfer(plan.files, plan.dest, plan.move, plan.collisions, choices, p) }
     }
 
     fun delete(items: List<FileItem>) {
@@ -353,19 +361,19 @@ class Vm(application: Application) : AndroidViewModel(application) {
         clearSelection()
         dialog = Dialog.Confirm(R.string.delete_forever, app.loc.resources.getQuantityString(R.plurals.delete_forever_text, list.size, list.size), R.string.delete, true) { erase(list) }
     }
-    fun erase(list: List<File>) = ops.run(R.string.op_deleting, { _: Unit -> Msg(str(R.string.deleted_forever)) }) { p -> list.forEach { p.file(it.name); FileOps.deleteTree(it, p) } }
+    fun erase(list: List<File>) = ops.run(R.string.op_deleting, { _: Unit -> Msg(str(R.string.deleted_forever)) }, history = HistoryKind.DELETE) { p -> list.forEach { p.file(it.name); FileOps.deleteTree(it, p) } }
     fun toTrash(list: List<File>) = ops.run(R.string.op_deleting, { e: List<TrashEntry> ->
         Msg(app.loc.resources.getQuantityString(R.plurals.trashed, e.size, e.size)) { restore(e, quiet = true) }
-    }) { p -> Trash.put(list, roots, p) }
+    }, history = HistoryKind.DELETE) { p -> Trash.put(list, roots, p) }
 
     fun restore(e: List<TrashEntry>, quiet: Boolean = false) =
-        ops.run(R.string.op_restoring, { _: List<File> -> if (quiet) null else Msg(app.loc.resources.getQuantityString(R.plurals.restored, e.size, e.size)) }) { p -> Trash.restore(e, p) }
+        ops.run(R.string.op_restoring, { _: List<File> -> if (quiet) null else Msg(app.loc.resources.getQuantityString(R.plurals.restored, e.size, e.size)) }, history = HistoryKind.RESTORE) { p -> Trash.restore(e, p) }
 
-    fun purge(e: List<TrashEntry>) = ops.run(R.string.op_deleting, { _: Unit -> Msg(str(R.string.deleted_forever)) }) { p -> Trash.purge(e, p) }
+    fun purge(e: List<TrashEntry>) = ops.run(R.string.op_deleting, { _: Unit -> Msg(str(R.string.deleted_forever)) }, history = HistoryKind.DELETE) { p -> Trash.purge(e, p) }
 
     fun rename(item: FileItem, name: String) {
         clearSelection()
-        ops.run(R.string.op_renaming, { f: File -> prefs.moved(item.path, f.path); null }) { p ->
+        ops.run(R.string.op_renaming, { f: File -> prefs.moved(item.path, f.path); null }, history = HistoryKind.RENAME) { p ->
             FileOps.rename(item.file, name).also { p.touched += item.path; p.touched += it.path }
         }
     }

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_subtitle_failed">Altyazı yüklenemedi. Geçerli bir SRT, VTT, ASS veya SSA dosyası seçin (en çok 8 MB).</string>
+    <string name="player_seek_forward">%1$d saniye ileri</string>
+    <string name="player_seek_back">%1$d saniye geri</string>
+    <string name="player_more">Oynatıcı ayarları</string>
+    <string name="player_other_app">Başka oynatıcıyla aç</string>
+    <string name="player_gestures">Oynatıcı hareketleri</string>
+    <string name="player_seek_interval">Sarma aralığı</string>
+    <string name="player_subtitle_style">Altyazı görünümü</string>
+    <string name="player_repeat">Tekrar oynat</string>
+    <string name="player_sleep">Uyku zamanlayıcısı</string>
+    <string name="player_subtitle_choose">Altyazı dosyası seç</string>
+    <string name="player_subtitle_loading">Altyazı yükleniyor…</string>
+    <string name="player_subtitle_offset">Altyazı gecikmesi: %1$s sn</string>
+    <string name="player_subtitle_offset_hint">Gecikme ayarı elle seçilen SRT ve VTT dosyalarında kullanılabilir.</string>
+    <string name="player_sleep_active">Uyku zamanlayıcısı: %1$s kaldı</string>
+    <string name="player_seek_gestures">Çift dokunma ve kaydırarak sarma</string>
+    <string name="player_brightness_gestures">Kaydırarak parlaklığı ayarla</string>
+    <string name="player_volume_gestures">Kaydırarak sesi ayarla</string>
+    <string name="player_seconds">%1$d saniye</string>
+    <string name="player_subtitle_size">Altyazı boyutu</string>
+    <string name="player_subtitle_color">Altyazı rengi</string>
+    <string name="player_white">Beyaz</string>
+    <string name="player_yellow">Sarı</string>
+    <string name="player_cyan">Camgöbeği</string>
+    <string name="player_repeat_one">Tek dosyayı tekrarla</string>
+    <string name="player_repeat_all">Oynatma sırasını tekrarla</string>
+    <string name="player_minutes">%1$d dakika</string>
+</resources>

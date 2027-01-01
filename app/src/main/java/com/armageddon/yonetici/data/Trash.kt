@@ -10,6 +10,8 @@ data class TrashEntry(val dir: File, val content: File, val originalPath: String
 object Trash {
     const val DIR = ".armageddon_trash"
 
+    fun isManagedFolder(name: String): Boolean = name == DIR || (name.startsWith(".armageddon_") && name.endsWith("_trash"))
+
     private fun rootFor(f: File, roots: List<String>): File {
         val r = roots.filter { f.path == it || f.path.startsWith("$it/") }.maxByOrNull { it.length } ?: throw IOException(f.path)
         return File(r, DIR)

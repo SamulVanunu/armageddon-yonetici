@@ -108,7 +108,7 @@ class MediaIndex(private val c: Context) {
             val dir = stack.removeLast(); val hidden = "/." in dir.path || dir.path.startsWith("$root/Android/")
             // Çöp kutusu ayrıca gösterilir, iki kez sayılmasın.
             for (f in dir.listFiles() ?: continue) {
-                if (f.isDirectory) { if (f.name != Trash.DIR) stack += f; continue }
+                if (f.isDirectory) { if (!Trash.isManagedFolder(f.name)) stack += f; continue }
                 val s = f.length()
                 when (kindOf(f.name)) { Kind.IMAGE -> i += s; Kind.VIDEO -> v += s; Kind.AUDIO -> a += s; Kind.PDF, Kind.DOC, Kind.TEXT -> d += s; else -> if (extOf(f.name) == "lsav") v += s else if (extOf(f.name) == "lsa") i += s else o += s }
                 if (!hidden && fresh.size < 2000 && !f.name.startsWith(".") && !hiddenByXiaomi(f.name) && f.path !in known && f.lastModified() > since) fresh += f.path

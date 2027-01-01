@@ -208,6 +208,8 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                     NavBar(vm.tab) { vm.tab = it }
                 }
                 Screen.Browser -> BrowserScreen(vm)
+                is Screen.DualPane -> DualPaneScreen(vm, s.initial)
+                Screen.OperationHistory -> OperationHistoryScreen(vm)
                 Screen.Search -> SearchScreen(vm)
                 is Screen.Files -> FilesScreen(vm, categoryName(s.cat), s.cat, s.cat != com.armageddon.yonetici.data.Category.LARGE, null) { vm.app.media.query(s.cat) }
                 Screen.Favorites -> FilesScreen(vm, stringResource(R.string.favorites), "fav", false, stringResource(R.string.favorites_empty)) { vm.prefs.value.favorites.map { java.io.File(it) }.filter { it.exists() }.map { FileItem.from(it) } }

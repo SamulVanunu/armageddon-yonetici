@@ -90,6 +90,8 @@ fun moreActions(vm: Vm, items: List<FileItem>, inSheet: Boolean = false): List<F
         if (one == null || !Archives.canOpen(one.name)) if (!(inSheet && one?.isDir == true && !tv)) add(FileAction(R.string.compress, Icons.Outlined.Archive) { vm.dialog = Dialog.Compress(items) })
         if (one != null) add(FileAction(if (one.path in fav.favorites) R.string.unfavorite else R.string.favorite, Icons.Outlined.StarOutline) { vm.prefs.toggleFavorite(one.path); vm.clearSelection() })
         add(FileAction(R.string.move_to_vault, Icons.Outlined.Lock) { vm.toVault(items) })
+        if (items.size > 1) add(FileAction(R.string.ft_batch_rename, Icons.Outlined.Edit) { vm.dialog = Dialog.BatchRename(items) })
+        if (one != null && !one.isDir) add(FileAction(R.string.ft_checksum_title, Icons.Outlined.Info) { vm.dialog = Dialog.Checksum(one.file) })
         add(FileAction(R.string.details, Icons.Outlined.Info) { vm.dialog = Dialog.Details(items) })
         if (!inSheet && fav.trashDays > 0) add(FileAction(R.string.delete_forever, Icons.Outlined.DeleteForever) { vm.deleteForever(items) })
     }

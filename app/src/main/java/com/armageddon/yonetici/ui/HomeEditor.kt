@@ -21,7 +21,7 @@ internal val tvDefaults get() = allShortcuts.filterNot {
 internal fun homeItems(ids: List<String>, tv: Boolean): List<Shortcut> {
     val options = if (tv) tvDefaults else allShortcuts
     return ids.distinct().mapNotNull { id -> options.find { it.id == id } }
-        .ifEmpty { if (tv) options else quick }
+        .ifEmpty { if (tv) options else quick + listOf("pdf_tools", "dual_pane", "operation_history").mapNotNull { id -> allShortcuts.find { it.id == id } } }
 }
 
 @Composable

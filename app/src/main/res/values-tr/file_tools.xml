@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ft_batch_rename">Toplu adlandırma</string>
+    <string name="ft_batch_rename_help">Tüm adları önizle. Mevcut hedefler, yinelenen adlar ve farklı klasörler engellenir; dosya uzantıları korunur.</string>
+    <string name="ft_batch_limit">Aynı klasörden 2–200 öğe seç.</string>
+    <string name="ft_batch_number">Numarala</string>
+    <string name="ft_batch_replace">Metni değiştir</string>
+    <string name="ft_batch_prefix">Önek</string>
+    <string name="ft_batch_first">Başlangıç</string>
+    <string name="ft_batch_digits">Basamak</string>
+    <string name="ft_batch_find">Bul (harf duyarlı)</string>
+    <string name="ft_batch_replace_with">Şununla değiştir</string>
+    <string name="ft_batch_preview">Önizleme</string>
+    <string name="ft_batch_conflict">Başka bir öğeyle ad çakışması var. Üzerine yazılmayacak.</string>
+    <string name="ft_batch_unavailable">Kaynağa veya klasöre erişilemiyor.</string>
+    <string name="ft_batch_same_folder">Aynı klasördeki öğeleri seç.</string>
+    <string name="ft_batch_cancelled">İptal edildi. %1$d öğe yeniden adlandırıldı.</string>
+    <string name="ft_batch_failed">Hata nedeniyle durdu. %1$d öğe yeniden adlandırıldı; kalanlar değiştirilmedi.</string>
+    <string name="ft_batch_completed">%1$d öğe yeniden adlandırıldı.</string>
+    <string name="ft_checksum_title">SHA-256 sağlama değeri</string>
+    <string name="ft_checksum_expected">Beklenen SHA-256</string>
+    <string name="ft_checksum_failed">Dosya okunamadı veya kontrol sırasında değişti.</string>
+    <string name="ft_checksum_invalid">64 onaltılık karakter gir.</string>
+    <string name="ft_checksum_wait">Sağlama değeri hesaplanıyor.</string>
+    <string name="ft_checksum_match">Sağlama değerleri eşleşiyor.</string>
+    <string name="ft_checksum_mismatch">Sağlama değerleri farklı.</string>
+    <string name="ft_operation_history">İşlem geçmişi</string>
+    <string name="ft_history_privacy">Yalnızca yerel işlemler. 30 gün boyunca en fazla 150 kayıt; dosya adları ve konumları saklanmaz.</string>
+    <string name="ft_history_empty">Kayıtlı işlem yok.</string>
+    <string name="ft_history_clear">Geçmişi temizle</string>
+    <string name="ft_history_clear_confirm">Yerel geçmiş silinsin mi? Dosyalar değişmez.</string>
+    <string name="ft_history_restore">Geri yükle</string>
+    <string name="ft_history_success">Tamamlandı</string>
+    <string name="ft_history_failed">Başarısız</string>
+    <string name="ft_history_permission">İzin gerekli</string>
+    <string name="ft_dual_pane">Çift panel</string>
+    <string name="ft_dual_help">Kutucuklarla öğeleri seçip diğer panele kopyala veya taşı. Klasör adlarına dokunarak aç.</string>
+    <string name="ft_dual_parent">Üst</string>
+    <string name="ft_dual_copy">Diğerine kopyala</string>
+    <string name="ft_dual_move">Diğerine taşı</string>
+    <string name="ft_dual_select_file">%1$s seç</string>
+</resources>
