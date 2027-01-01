@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shizuku_access">Advanced access (Shizuku)</string>
-    <string name="shizuku_ready">Shizuku is optional. Connect only if you want advanced access.</string>
+    <string name="shizuku_ready">Shizuku is ready</string>
     <string name="shizuku_explanation">Start Shizuku separately and approve access. Browse shared Android/data and Android/obb, and copy a selected file to a location you choose. This preview does not modify source files.</string>
     <string name="shizuku_connect">Connect to Shizuku</string>
     <string name="shizuku_connected">Connected • read and copy</string>
     <string name="shizuku_connecting">Connecting…</string>
-    <string name="shizuku_stopped">Shizuku 13 or newer must be running. Start it and reconnect.</string>
+    <string name="shizuku_stopped">Shizuku is not running</string>
     <string name="shizuku_denied">Permission denied. You can change the permission in Shizuku.</string>
     <string name="shizuku_error">Access unavailable, or the folder is too large for this preview. Reconnect or try another folder.</string>
     <string name="shizuku_copied">File copied.</string>
     <string name="shizuku_copy_error">Copy failed; the destination may contain an incomplete file.</string>
+    <string name="shizuku_missing">Shizuku is not installed</string>
+    <string name="shizuku_old">Update Shizuku to version 13 or newer</string>
+    <string name="shizuku_needs_permission">Ready to request access</string>
+    <string name="shizuku_setup_hint">Choose how to start the Shizuku service.</string>
+    <string name="shizuku_download">Get Shizuku</string>
+    <string name="shizuku_open">Open Shizuku</string>
+    <string name="shizuku_wireless_settings">Wireless debugging settings</string>
+    <string name="shizuku_wireless_hint">Android 11+: enable Wireless debugging in Developer options, then pair and start Shizuku. This requires Shizuku and your approval.</string>
+    <string name="shizuku_settings_unavailable">Settings could not be opened</string>
+    <string name="shizuku_connection_failed">Connection not ready. Start Shizuku and try again.</string>
+    <string name="shizuku_folder_unavailable">This folder could not be listed. Try another folder.</string>
 </resources>
