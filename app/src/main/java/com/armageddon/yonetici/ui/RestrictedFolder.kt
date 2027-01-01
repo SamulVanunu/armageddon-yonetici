@@ -1,6 +1,9 @@
 package com.armageddon.yonetici.ui
 
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -39,6 +42,21 @@ internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: 
     var pending by remember { mutableStateOf<Entry?>(null) }
     val back: () -> Unit = { if (stack.isEmpty()) exit() else stack = stack.dropLast(1) }
     BackHandler(onBack = back)
+
+    // Package-install permission is an explicit Android setting, relevant to the
+    // existing APK install feature and (on supported devices) expansion-file access.
+    // Never request it for Android/data or launch Settings automatically.
+    fun installerAllowed(): Boolean = Build.VERSION.SDK_INT >= 26 &&
+        runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(false)
+    var installerGranted by remember { mutableStateOf(installerAllowed()) }
+    val installerSettings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        installerGranted = installerAllowed()
+        if (installerGranted) {
+            message = 0
+            refresh++
+            vm.ops.version.value++
+        }
+    }
 
     val select = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
         if (tree != null) scope.launch {
@@ -99,6 +117,21 @@ internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: 
                             runCatching { select.launch(null) }.onFailure { message = R.string.restricted_missing }
                         })
                     }
+                    if (showObbInstallerOption(relative, Build.VERSION.SDK_INT, installerGranted)) {
+                        item {
+                            Text(stringResource(R.string.obb_installer_explanation), color = ak.dim)
+                        }
+                        item {
+                            OutlinedButton(onClick = {
+                                runCatching {
+                                    installerSettings.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                        Uri.parse("package:" + context.packageName)))
+                                }.onFailure { message = R.string.obb_installer_unavailable }
+                            }, modifier = Modifier.tvRing()) {
+                                Text(stringResource(R.string.obb_installer_permission))
+                            }
+                        }
+                    }
                     if (message != 0) item { Text(stringResource(message, relative), color = ak.text) }
                     item {
                         OutlinedButton(onClick = {
@@ -133,3 +166,8 @@ internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: 
         }) { Text(file.name) }
     }
 }
+
+/** Offer the settings action only for OBB when the existing installer permission is missing. */
+internal fun showObbInstallerOption(relative: String, sdk: Int, installerGranted: Boolean) =
+    sdk >= 30 && !installerGranted &&
+        (relative == "Android/obb" || relative.startsWith("Android/obb/"))

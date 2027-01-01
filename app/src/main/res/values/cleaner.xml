@@ -22,4 +22,7 @@
     <string name="restricted_missing">System Files cannot open this location.</string>
     <string name="restricted_usb">If you cannot select the folder, export the files from the original app or try USB file transfer on a trusted computer.</string>
     <string name="restricted_import">Copy accessible files to Downloads</string>
+    <string name="obb_installer_explanation">On some devices Android lets apps with package installation permission access OBB folders. This optional permission does not grant Android/data access. Install only APKs you trust.</string>
+    <string name="obb_installer_permission">Open APK installation permission settings</string>
+    <string name="obb_installer_unavailable">APK installation permission settings could not be opened on this device.</string>
 </resources>

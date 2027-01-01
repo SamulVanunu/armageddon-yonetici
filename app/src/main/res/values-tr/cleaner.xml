@@ -22,4 +22,7 @@
     <string name="restricted_missing">Sistem Dosyalar uygulaması bu konumu açamadı.</string>
     <string name="restricted_usb">Klasör seçilemiyorsa dosyaları ilgili uygulamadan dışa aktarabilir veya USB ile güvendiğin bir bilgisayarda Dosya aktarımı seçeneğini deneyebilirsin.</string>
     <string name="restricted_import">Erişilebilen dosyaları İndirilenler klasörüne kopyala</string>
+    <string name="obb_installer_explanation">Android bazı cihazlarda APK yükleme yetkisi verilen uygulamaların OBB klasörlerine erişmesine izin verir. Bu isteğe bağlı izin Android/data erişimini sağlamaz. Yalnız güvendiğin APK’ları yükle.</string>
+    <string name="obb_installer_permission">APK yükleme izni ayarını aç</string>
+    <string name="obb_installer_unavailable">Bu cihazda APK yükleme izni ayarı açılamadı.</string>
 </resources>
