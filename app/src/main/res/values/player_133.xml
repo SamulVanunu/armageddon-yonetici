@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_subtitle_failed">Couldn\'t load this subtitle. Choose a valid SRT, VTT, ASS or SSA file (up to 8 MB).</string>
+    <string name="player_seek_forward">Forward %1$d seconds</string>
+    <string name="player_seek_back">Back %1$d seconds</string>
+    <string name="player_more">Player settings</string>
+    <string name="player_other_app">Open with another player</string>
+    <string name="player_gestures">Player gestures</string>
+    <string name="player_seek_interval">Seek interval</string>
+    <string name="player_subtitle_style">Subtitle appearance</string>
+    <string name="player_repeat">Repeat</string>
+    <string name="player_sleep">Sleep timer</string>
+    <string name="player_subtitle_choose">Choose subtitle file</string>
+    <string name="player_subtitle_loading">Loading subtitle…</string>
+    <string name="player_subtitle_offset">Subtitle offset: %1$s s</string>
+    <string name="player_subtitle_offset_hint">Timing can be adjusted for manually selected SRT and VTT files.</string>
+    <string name="player_sleep_active">Sleep timer: %1$s remaining</string>
+    <string name="player_seek_gestures">Double tap and swipe to seek</string>
+    <string name="player_brightness_gestures">Swipe for brightness</string>
+    <string name="player_volume_gestures">Swipe for volume</string>
+    <string name="player_seconds">%1$d seconds</string>
+    <string name="player_subtitle_size">Subtitle size</string>
+    <string name="player_subtitle_color">Subtitle color</string>
+    <string name="player_white">White</string>
+    <string name="player_yellow">Yellow</string>
+    <string name="player_cyan">Cyan</string>
+    <string name="player_repeat_one">Repeat one file</string>
+    <string name="player_repeat_all">Repeat queue</string>
+    <string name="player_minutes">%1$d minutes</string>
+</resources>

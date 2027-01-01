@@ -1,0 +1,155 @@
+package com.armageddon.yonetici
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import com.armageddon.yonetici.data.MAX_PLAYER_SUBTITLE_BYTES
+import com.armageddon.yonetici.data.PlayerOptions
+import com.armageddon.yonetici.data.playerSeekTarget
+import com.armageddon.yonetici.data.readPlayerSubtitle
+import com.armageddon.yonetici.data.shiftPlayerSubtitle
+import com.armageddon.yonetici.ui.*
+import java.io.ByteArrayInputStream
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+class PlayerOptionsTest {
+    @Test fun invalidOptionsAreNormalized() {
+        val o = PlayerOptions(seekSeconds = -1, subtitleSize = 999, subtitleColor = 100).normalized()
+        assertEquals(10, o.seekSeconds); assertEquals(100, o.subtitleSize); assertEquals(2, o.subtitleColor)
+    }
+    @Test fun seekTargetsStayInsideKnownMedia() {
+        assertNull(playerSeekTarget(1, 500, 0)); assertEquals(0L, playerSeekTarget(100, -1000, 5000))
+        assertEquals(5000L, playerSeekTarget(4000, 1500, 5000))
+        assertEquals(Long.MAX_VALUE, playerSeekTarget(Long.MAX_VALUE - 1, Long.MAX_VALUE, Long.MAX_VALUE))
+    }
+    @Test fun subtitleReaderBoundsUntrustedStreams() {
+        assertArrayEquals(byteArrayOf(1, 2), readPlayerSubtitle(ByteArrayInputStream(byteArrayOf(1, 2))))
+        try { readPlayerSubtitle(ByteArrayInputStream(ByteArray(MAX_PLAYER_SUBTITLE_BYTES + 1))); fail("oversize subtitle accepted") }
+        catch (_: IllegalArgumentException) { }
+        try { readPlayerSubtitle(ByteArrayInputStream(ByteArray(0))); fail("empty subtitle accepted") }
+        catch (_: IllegalArgumentException) { }
+    }
+    @Test fun importedSrtCanMoveBeforeAndAfterZero() {
+        val s = "1\r\n00:00:00,100 --> 00:00:00,400\r\nold\r\n\r\n2\r\n00:00:00,500 --> 00:00:02,000\r\nMerhaba 01:02:03,456\r\n"
+        val earlier = shiftPlayerSubtitle(s, "srt", -1000)
+        assertFalse(earlier.contains("old"))
+        assertTrue(earlier.contains("00:00:00,000 --> 00:00:01,000"))
+        assertTrue(earlier.contains("Merhaba 01:02:03,456")) // never rewrite text itself
+        val later = shiftPlayerSubtitle(s, "srt", 500)
+        assertTrue(later.contains("00:00:00,600 --> 00:00:00,900"))
+        assertTrue(later.contains("00:00:01,000 --> 00:00:02,500"))
+    }
+    @Test fun vttPreservesHeaderCueIdAndSettings() {
+        val v = "WEBVTT\n\nNOTE do not edit\n00:00.100 --> 00:02.000\n\ncaption-1\n00:01.100 --> 00:03.000 align:start\nhello\n"
+        val shifted = shiftPlayerSubtitle(v, "vtt", 500)
+        assertTrue(shifted.startsWith("WEBVTT"))
+        assertTrue(shifted.contains("NOTE do not edit\n00:00.100 --> 00:02.000"))
+        assertTrue(shifted.contains("caption-1\n00:00:01.600 --> 00:00:03.500 align:start"))
+    }
+    @Test fun invalidSubtitleTimingIsRejected() {
+        try { shiftPlayerSubtitle("not a subtitle", "srt", 500); fail("malformed subtitle accepted") }
+        catch (_: IllegalArgumentException) { }
+        try { shiftPlayerSubtitle("1\n00:00:10,000 --> 00:00:09,000\nwrong", "srt", 0); fail("backward cue accepted") }
+        catch (_: IllegalArgumentException) { }
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+@Config(sdk = [35], qualifiers = "tr-w360dp-h740dp-xhdpi", application = App::class)
+class PlayerControlsTest {
+    @get:Rule val rule = createComposeRule()
+    private val app get() = RuntimeEnvironment.getApplication()
+    private fun label(id: Int, vararg args: Any) = app.getString(id, *args)
+    private fun state() = PlayState().apply {
+        names = listOf("sample.mp4", "next.mp4")
+        name = names.first(); duration = 120_000; position = 20_000; loading = false; playing = false
+    }
+    private fun actions(seek: (Long) -> Unit = {}, toggle: () -> Unit = {}, repeat: (Int) -> Unit = {}, save: (PlayerOptions) -> Unit = {},
+                        external: (() -> Unit)? = null) =
+        PlayAct(toggle, seek, {}, {}, {}, {}, {}, {}, {}, {}, {}, null, external = external, saveOptions = save, repeat = repeat)
+    private fun show(st: PlayState, act: PlayAct, tv: Boolean = false) = rule.setContent {
+        ArmageddonTheme(true) { CompositionLocalProvider(LocalTv provides tv) { Box(Modifier.fillMaxSize()) { VideoControls(st, act, null) } } }
+    }
+    @Test fun seekAndLockCancelsPendingActionAndKeepsUnlockVisibleOnError() {
+        val st = state()
+        val seeks = mutableListOf<Long>(); var toggles = 0
+        show(st, actions(seek = { seeks += it }, toggle = { toggles++ }))
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).performClick()
+        rule.mainClock.advanceTimeBy(16)
+        rule.onNodeWithContentDescription(label(R.string.lock_screen)).performClick()
+        rule.mainClock.advanceTimeBy(600)
+        rule.runOnIdle { assertTrue(st.locked); assertTrue(seeks.isEmpty()); st.error = true }
+        rule.mainClock.advanceTimeBy(50)
+        rule.onNodeWithContentDescription(label(R.string.unlock_screen)).assertExists()
+        rule.onNodeWithText(label(R.string.try_again)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(label(R.string.unlock_screen)).performClick()
+        rule.mainClock.advanceTimeBy(300)
+        rule.runOnIdle { assertFalse(st.locked); assertEquals(0, toggles) }
+        rule.mainClock.autoAdvance = true
+        rule.onNodeWithText(label(R.string.try_again)).assertExists()
+    }
+    @Test @Config(qualifiers = "tr-w960dp-h540dp-land-television-xhdpi") fun lockedTvHardwareControlsAreIgnoredAndOkUnlocks() {
+        val st = state(); var toggles = 0; val seeks = mutableListOf<Long>()
+        show(st, actions({ seeks += it }, { toggles++ }), true)
+        rule.onNodeWithContentDescription(label(R.string.lock_screen)).performClick()
+        val unlock = rule.onNodeWithContentDescription(label(R.string.unlock_screen))
+        unlock.assertExists()
+        // Key events are delivered to the actual focused unlock control.
+        unlock.performKeyInput { pressKey(Key.MediaFastForward); pressKey(Key.MediaPlayPause); pressKey(Key.MediaNext) }
+        rule.mainClock.advanceTimeBy(500)
+        rule.runOnIdle { assertTrue(st.locked); assertEquals(0, toggles); assertTrue(seeks.isEmpty()) }
+        unlock.performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.runOnIdle { assertFalse(st.locked); assertEquals(0, toggles) }
+    }
+    @Test fun moreMenuAllowsChangingSeekAndRepeat() {
+        val st = state(); var saved: PlayerOptions? = null; var chosen = -1
+        show(st, actions(repeat = { chosen = it }, save = { saved = it }))
+        rule.onNodeWithContentDescription(label(R.string.player_more)).performClick()
+        rule.onNodeWithText(label(R.string.player_seek_interval)).performClick()
+        rule.onNodeWithText(label(R.string.player_seconds, 15)).performClick()
+        rule.runOnIdle { assertEquals(15, st.options.seekSeconds); assertEquals(15, saved?.seekSeconds) }
+        rule.onNodeWithContentDescription(label(R.string.player_more)).performClick()
+        rule.onNodeWithText(label(R.string.player_repeat)).performClick()
+        rule.onNodeWithText(label(R.string.player_repeat_one)).performClick()
+        rule.runOnIdle { assertEquals(1, st.repeatMode); assertEquals(1, chosen) }
+    }
+    @Test fun secureLikeErrorStateNeverOffersExternalWhenUnavailable() {
+        val st = state().apply { error = true }
+        show(st, actions())
+        rule.onNodeWithText(label(R.string.try_again)).assertExists()
+        rule.onNodeWithText(label(R.string.player_other_app)).assertDoesNotExist()
+        rule.onNodeWithText(label(R.string.open_in_play)).assertDoesNotExist()
+    }
+    @Test fun externalIntentOnlyGrantsReadAccess() {
+        val uri = Uri.parse("content://com.armageddon.yonetici.files/internal/sample.mp4")
+        val view = playerExternalIntent(uri, "sample.mp4")
+        assertEquals(Intent.ACTION_VIEW, view.action); assertEquals("video/mp4", view.type); assertEquals(uri, view.data)
+        assertEquals(uri, view.clipData?.getItemAt(0)?.uri); assertTrue(view.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertFalse(view.flags and Intent.FLAG_GRANT_WRITE_URI_PERMISSION != 0)
+    }
+    @Test fun generalOptionsPersistAcrossInstances() {
+        val value = PlayerOptions(15, false, false, true, 125, 1)
+        PlayerOptions.save(app, value)
+        assertEquals(value, PlayerOptions.load(app))
+    }
+}
