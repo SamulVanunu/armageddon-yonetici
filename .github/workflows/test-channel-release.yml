@@ -56,7 +56,9 @@ jobs:
           APK=app/build/outputs/apk/release/app-release.apk
           "${BT}aapt" dump badging "$APK" | grep -F "package: name='com.armageddon.yonetici.test' versionCode='$CODE' versionName='$VERSION'"
           "${BT}apksigner" verify --verbose --print-certs "$APK" > signature.txt
-          ACTUAL=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signature.txt)
+          grep -Fx 'Number of signers: 1' signature.txt
+          # Newer build-tools label v2/v3 signatures by scheme, older versions by signer number.
+          ACTUAL=$(sed -nE 's/^(Signer #[0-9]+ certificate|V[0-9.]+ Signer: certificate) SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' signature.txt | sort -u)
           [[ "${ACTUAL,,}" == "${TEST_CERT_SHA256,,}" ]]
           [[ "${ACTUAL,,}" != "0db2e5875245bced472cdfcb4a7cc10ce05c743572034ccafa4edfbac7cab48f" ]]
           cp "$APK" Armageddon-Yonetici-TEST.apk
