@@ -111,6 +111,7 @@ import com.armageddon.yonetici.data.mimeOf
 import com.armageddon.yonetici.data.PlayerOptions
 import com.armageddon.yonetici.data.readPlayerSubtitle
 import com.armageddon.yonetici.data.shiftPlayerSubtitle
+import com.armageddon.yonetici.data.validatePlayerSubtitleText
 import com.armageddon.yonetici.data.playerSeekTarget
 import com.armageddon.yonetici.data.MAX_PLAYER_SUBTITLE_OFFSET_MS
 import kotlinx.coroutines.CancellationException
@@ -218,7 +219,7 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
                     val sub = source()
                     require(retainedChars + sub.text.length <= 16_000_000L) { "subtitle session too large" }
                     currentCoroutineContext().ensureActive()
-                    val written = if (sub.ext in listOf("srt", "vtt")) shiftPlayerSubtitle(sub.text, sub.ext, d) else sub.text
+                    val written = if (sub.ext in listOf("srt", "vtt")) shiftPlayerSubtitle(sub.text, sub.ext, d) else sub.text.also { validatePlayerSubtitleText(it) }
                     check(subtitleDir.isDirectory || subtitleDir.mkdirs())
                     val out = File(subtitleDir, UUID.randomUUID().toString() + "." + sub.ext)
                     temp = out; out.writeText(written)

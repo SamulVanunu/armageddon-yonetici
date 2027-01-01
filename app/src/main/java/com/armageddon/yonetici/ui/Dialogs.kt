@@ -68,7 +68,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
-fun TextBtn(text: String, onClick: () -> Unit, color: Color = ak.blueText) = TextButton(onClick, Modifier.heightIn(min = 48.dp).tvRing(CircleShape)) { Text(text, color = color, fontSize = 16.sp) }
+fun TextBtn(text: String, onClick: () -> Unit, color: Color = ak.blueText, modifier: Modifier = Modifier) = TextButton(onClick, modifier.heightIn(min = 48.dp).tvRing(CircleShape)) { Text(text, color = color, fontSize = 16.sp) }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -81,12 +81,23 @@ fun MainBtn(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, en
 }
 
 @Composable
-fun Box2(title: String, onClose: () -> Unit, ok: @Composable () -> Unit, cancel: Boolean = true, keep: Boolean = false, first: Boolean = keep, body: @Composable ColumnScope.() -> Unit) {
+fun Box2(title: String, onClose: () -> Unit, ok: @Composable () -> Unit, cancel: Boolean = true, keep: Boolean = false, first: Boolean = keep, focusCancel: Boolean = false, body: @Composable ColumnScope.() -> Unit) {
     // Formdan aşağı inen odak "İptal"e değil önce asıl düğmeye gelsin; yanlış basınca yazılanlar gitmesin.
     val okF = remember { FocusRequester() }
+    val cancelF = remember { FocusRequester() }
+    val tv = LocalTv.current
     val down = if (first && LocalTv.current) Modifier.focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Down) runCatching { okF.requestFocus() } } }.focusGroup() else Modifier
     AlertDialog(
-        onClose, { Box(Modifier.focusRequester(okF)) { ok() } }, dismissButton = if (cancel) ({ TextBtn(stringResource(R.string.cancel), onClose) }) else null,
+        onClose, { Box(Modifier.focusRequester(okF)) { ok() } }, dismissButton = if (cancel) ({
+            TextBtn(stringResource(R.string.cancel), onClose, modifier = Modifier.focusRequester(cancelF))
+            // A new destructive confirmation starts on Cancel, not on its destructive action.
+            if (tv && focusCancel) LaunchedEffect(Unit) {
+                repeat(8) {
+                    kotlinx.coroutines.delay(80)
+                    if (runCatching { cancelF.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+                }
+            }
+        }) else null,
         title = { Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold) }, text = { Column(down.verticalScroll(rememberScrollState()), content = body) },
         shape = RoundedCornerShape(22.dp), containerColor = ak.card, titleContentColor = ak.text, textContentColor = ak.dim,
         // Doldurulan form, dışarı yanlışlıkla dokununca kapanmasın.
@@ -188,7 +199,7 @@ fun Dialogs(vm: Vm) {
             }
         }
         is Dialog.Conflicts -> ConflictBox(d, close) { close(); vm.transfer(d, it) }
-        is Dialog.Confirm -> Box2(stringResource(d.title), close, { MainBtn(stringResource(d.ok), { close(); d.action() }, danger = d.danger) }) { Text(d.text, fontSize = 16.sp) }
+        is Dialog.Confirm -> Box2(stringResource(d.title), close, { MainBtn(stringResource(d.ok), { close(); d.action() }, danger = d.danger) }, focusCancel = d.danger) { Text(d.text, fontSize = 16.sp) }
         is Dialog.Delete -> key(d) {
             DeleteBox(d.files.size, d.files.singleOrNull()?.name, close) { forever ->
                 if (vm.dialog === d) {
@@ -208,7 +219,7 @@ fun Dialogs(vm: Vm) {
 @Composable
 fun DeleteBox(count: Int, name: String?, onClose: () -> Unit, onOk: (Boolean) -> Unit) {
     var forever by remember { mutableStateOf(false) }
-    Box2(pluralStringResource(R.plurals.delete_ask, count, count), onClose, { MainBtn(stringResource(if (forever) R.string.delete_forever else R.string.delete), { onOk(forever) }, danger = true) }) {
+    Box2(pluralStringResource(R.plurals.delete_ask, count, count), onClose, { MainBtn(stringResource(if (forever) R.string.delete_forever else R.string.delete), { onOk(forever) }, danger = true) }, focusCancel = true) {
         if (name != null) Text(name, Modifier.padding(bottom = 8.dp), color = ak.text, fontSize = 16.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis)
         Text(stringResource(if (forever) R.string.delete_no_undo else R.string.delete_to_trash), fontSize = 15.sp, lineHeight = 21.sp)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).toggleable(value = forever, role = Role.Checkbox, onValueChange = { forever = it }).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
