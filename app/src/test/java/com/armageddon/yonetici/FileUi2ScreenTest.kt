@@ -132,7 +132,12 @@ class FileUi2ScreenTest {
     private fun clickCategoryVideo(grid: Boolean) {
         val folder = File(root, "Movies").apply { mkdirs() }
         val sample = File(folder, "category-video.mp4").apply {
-            writeBytes(requireNotNull(javaClass.getResourceAsStream("/local-video-h264.mp4")).use { it.readBytes() })
+            // Native-graphics Robolectric isolates this test class's resource loader.
+            // Gradle runs unit tests in the app module; use the same tracked MP4
+            // fixture as the real extractor test, without relying on that loader.
+            val fixture = File("src/test/resources/local-video-h264.mp4")
+            check(fixture.isFile) { "Missing category playback fixture: ${fixture.absolutePath}" }
+            writeBytes(fixture.readBytes())
         }
         val second = File(root, "Download/other.mp4").apply {
             parentFile!!.mkdirs(); writeBytes(byteArrayOf(1))
