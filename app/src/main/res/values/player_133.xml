@@ -27,4 +27,6 @@
     <string name="player_repeat_one">Repeat one file</string>
     <string name="player_repeat_all">Repeat queue</string>
     <string name="player_minutes">%1$d minutes</string>
+    <string name="player_subtitle_label">Selected • %1$s</string>
+    <string name="player_caption_auto">Automatic (embedded colors)</string>
 </resources>
