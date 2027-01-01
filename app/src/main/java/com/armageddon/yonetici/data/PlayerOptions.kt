@@ -52,6 +52,27 @@ fun readPlayerSubtitle(input: InputStream): ByteArray {
     return output.toByteArray()
 }
 
+/** Bound parser work independently of a provider's advertised byte length. */
+fun validatePlayerSubtitleText(text: String) {
+    require(text.isNotBlank()) { "empty subtitle" }
+    var lines = 1
+    var width = 0
+    var previous = '\u0000'
+    for (ch in text) {
+        if (ch == '\r' || ch == '\n') {
+            if (ch != '\n' || previous != '\r') {
+                lines++
+                require(lines <= 120_000) { "too many subtitle lines" }
+            }
+            width = 0
+        } else {
+            width++
+            require(width <= 128_000) { "subtitle line too long" }
+        }
+        previous = ch
+    }
+}
+
 private val cueLine = Regex("""^(\s*)(\d{1,6}:\d{2}:\d{2}[.,]\d{3}|\d{2}:\d{2}[.,]\d{3})(\s+-->\s+)(\d{1,6}:\d{2}:\d{2}[.,]\d{3}|\d{2}:\d{2}[.,]\d{3})(.*)$""")
 private fun cueMillis(s: String): Long {
     val fields = s.replace(',', '.').split(':')
@@ -72,9 +93,10 @@ fun shiftPlayerSubtitle(text: String, extension: String, offsetMs: Long): String
     val ext = extension.lowercase(Locale.ROOT)
     require(ext == "srt" || ext == "vtt")
     val offset = offsetMs.coerceIn(-MAX_PLAYER_SUBTITLE_OFFSET_MS, MAX_PLAYER_SUBTITLE_OFFSET_MS)
+    validatePlayerSubtitleText(text)
     val normalized = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
     if (ext == "vtt") require(normalized.startsWith("WEBVTT")) { "invalid WebVTT" }
-    val blocks = normalized.split(Regex("\\n[ \\t]*\\n"))
+    val blocks = Regex("\\n[ \\t]*\\n").splitToSequence(normalized)
     var found = false
     val result = blocks.mapNotNull { block ->
         val lines = block.lines()
@@ -101,8 +123,9 @@ fun shiftPlayerSubtitle(text: String, extension: String, offsetMs: Long): String
             cueTime(shiftedEnd, ext == "vtt") + m.groupValues[5]
         lines.toMutableList().apply { set(i, timing) }.joinToString("\n")
     }
+    val shifted = result.joinToString("\n\n").trimEnd() + "\n"
     require(found) { "no subtitle cues" }
-    return result.joinToString("\n\n").trimEnd() + "\n"
+    return shifted
 }
 
 /** Track position is bounded to the current known media duration; no pending seeks for unknown media. */

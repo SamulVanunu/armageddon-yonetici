@@ -23,6 +23,7 @@ import com.armageddon.yonetici.data.PlayerOptions
 import com.armageddon.yonetici.data.playerSeekTarget
 import com.armageddon.yonetici.data.readPlayerSubtitle
 import com.armageddon.yonetici.data.shiftPlayerSubtitle
+import com.armageddon.yonetici.data.validatePlayerSubtitleText
 import com.armageddon.yonetici.ui.*
 import java.io.ByteArrayInputStream
 import org.junit.Assert.*
@@ -67,6 +68,12 @@ class PlayerOptionsTest {
         assertTrue(shifted.startsWith("WEBVTT"))
         assertTrue(shifted.contains("NOTE do not edit\n00:00.100 --> 00:02.000"))
         assertTrue(shifted.contains("caption-1\n00:00:01.600 --> 00:00:03.500 align:start"))
+    }
+    @Test fun hostileSubtitleTextIsRejectedBeforeParsing() {
+        for (s in listOf("a\n".repeat(120_000), "x".repeat(128_001))) {
+            try { validatePlayerSubtitleText(s); fail("oversize subtitle structure accepted") }
+            catch (_: IllegalArgumentException) { }
+        }
     }
     @Test fun invalidSubtitleTimingIsRejected() {
         try { shiftPlayerSubtitle("not a subtitle", "srt", 500); fail("malformed subtitle accepted") }
