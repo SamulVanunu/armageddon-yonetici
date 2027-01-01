@@ -9,7 +9,7 @@ internal object ReleaseHistory {
     private val test = listOf(
         ReleaseNote(12, "1.3.3-test.3", listOf(
             R.string.history_test3_player, R.string.history_test3_pdf, R.string.history_test3_trash,
-            R.string.history_test3_apk, R.string.history_test3_notes
+            R.string.history_test3_apk, R.string.history_test3_order, R.string.history_test3_search, R.string.history_test3_quality, R.string.history_test3_notes
         )),
         ReleaseNote(11, "1.3.3-test.2", listOf(
             R.string.history_test2_ui, R.string.history_test2_tools, R.string.history_test2_updater

@@ -18,4 +18,7 @@
     <string name="apk_report_open">View VirusTotal report</string>
     <string name="apk_report_failed">The file fingerprint could not be calculated. The report was not opened.</string>
     <string name="apk_report_no_browser">No browser could open the report.</string>
+    <string name="history_test3_order">Visual PDF page selection and reordering with thumbnails, drag and accessible buttons.</string>
+    <string name="history_test3_search">Search text in supported PDFs; scanned images are not OCR-processed.</string>
+    <string name="history_test3_quality">Preserve page text and graphics for supported PDF page operations without rasterizing; advanced document features may be unavailable.</string>
 </resources>

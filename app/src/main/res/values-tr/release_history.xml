@@ -18,4 +18,7 @@
     <string name="apk_report_open">VirusTotal raporunu görüntüle</string>
     <string name="apk_report_failed">Dosyanın parmak izi hesaplanamadı. Rapor açılmadı.</string>
     <string name="apk_report_no_browser">Raporu açacak tarayıcı bulunamadı.</string>
+    <string name="history_test3_order">PDF sayfalarını küçük önizlemelerle seçme, sürükleyerek ya da tuşlarla sıralama.</string>
+    <string name="history_test3_search">Desteklenen PDF belgelerinde metin arama; taranmış görsellere OCR uygulanmaz.</string>
+    <string name="history_test3_quality">Desteklenen PDF sayfa işlemlerinde metin ve grafikleri görsele çevirmeden koruma; gelişmiş belge özellikleri desteklenmeyebilir.</string>
 </resources>
