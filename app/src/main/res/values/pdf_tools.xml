@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pdf_tools">PDF tools</string>
+    <string name="pdf_page_failed">This page could not be displayed</string>
+    <string name="pdf_page_error_detail">The document opened, but this page could not be rendered.</string>
+    <string name="pdf_goto">Go to page</string>
+    <string name="pdf_go">Go</string>
+    <string name="pdf_copy">Combine / edit / extract pages as PDF images</string>
+    <string name="pdf_split">Split selected pages into separate PDFs</string>
+    <string name="pdf_to_images">Export selected pages as JPEG</string>
+    <string name="pdf_small_copy">Lower-resolution PDF copy</string>
+    <string name="pdf_from_images">Images to PDF</string>
+    <string name="pdf_from_text">Text to PDF</string>
+    <string name="pdf_tools_description">Save a new folder in Downloads. Source documents are never replaced.</string>
+    <string name="pdf_raster_warning">PDF page operations make an image-only copy: text selection, forms, links, digital signatures and original quality may be lost. A smaller copy is not guaranteed to reduce file size.</string>
+    <string name="pdf_first_file">First input: %1$s</string>
+    <string name="pdf_select_images">Add images</string>
+    <string name="pdf_select_pdfs">Add PDFs</string>
+    <string name="pdf_camera">Take a photo</string>
+    <string name="pdf_page_order">Pages and order (optional)</string>
+    <string name="pdf_page_order_hint">Leave empty for all pages. Enter up to 100 pages, such as 3,1,2:90,4-6. Numbers refer to all input PDFs in order; omit pages to remove them.</string>
+    <string name="pdf_rotate">Rotate all pages</string>
+    <string name="pdf_note">Short visual note on each page (optional)</string>
+    <string name="pdf_paper">Paper size and orientation</string>
+    <string name="pdf_landscape">Landscape</string>
+    <string name="pdf_portrait">Portrait</string>
+    <string name="pdf_text">Text</string>
+    <string name="pdf_quality">JPEG quality: %1$d</string>
+    <string name="pdf_tool_failed">Could not create the copy. Check the file, page numbers, password protection and available space. No source was changed.</string>
+    <string name="pdf_saved">Saved in Downloads/%1$s</string>
+    <string name="pdf_close">Close</string>
+    <string name="pdf_save_copy">Create copy</string>
+</resources>
