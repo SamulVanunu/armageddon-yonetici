@@ -9,6 +9,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -23,12 +25,37 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.ZoomIn
+import androidx.compose.material.icons.rounded.ZoomOut
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.MergeType
+import androidx.compose.material.icons.rounded.CallSplit
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Compress
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Gesture
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -48,14 +75,21 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
+import kotlin.math.roundToInt
 
-/** One bounded page at a time; render failure is visibly different from a blank valid page. */
+/** One bounded page at a time. File identity is the composition key, never a stale preceding page. */
 @Composable
-fun PdfScreen(vm: Vm, s: Screen.Pdf) {
+fun PdfScreen(vm: Vm, s: Screen.Pdf) = key(s.path, s.secure) { PdfReaderContent(vm, s) }
+
+@Composable
+private fun PdfReaderContent(vm: Vm, s: Screen.Pdf) {
     val context = LocalContext.current
     val file = remember(s.path) { File(s.path) }
     val positionKey = remember(s.path, s.secure) {
@@ -64,32 +98,35 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
             .joinToString("") { "%02x".format(it) }
     }
     val prefs = remember(context) { context.getSharedPreferences("pdf_positions", 0) }
-    var index by remember(s.path, s.secure) { mutableIntStateOf(positionKey?.let { prefs.getInt(it, 0) } ?: 0) }
-    var openAttempt by remember(s.path) { mutableIntStateOf(0) }
-    var zoom by remember(s.path) { mutableFloatStateOf(1f) }
+    var index by remember { mutableIntStateOf(positionKey?.let { prefs.getInt(it, 0) } ?: 0) }
+    var openAttempt by remember { mutableIntStateOf(0) }
+    var zoom by remember { mutableFloatStateOf(1f) }
     var showTools by remember { mutableStateOf(false) }
     var goto by remember { mutableStateOf(false) }
-    var drawPage by remember(s.path) { mutableStateOf<Int?>(null) }
-    val doc by produceState<Result<PdfWork.Reader>?>(null, s.path, openAttempt) {
-        value = null
-        var reader: PdfWork.Reader? = null
-        try {
-            val opened = withContext(Dispatchers.IO) {
-                try {
-                    val r = PdfWork.Reader(file)
-                    reader = r
-                    require(r.count > 0)
-                    Result.success(r)
-                } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { Result.failure(e) }
-            }
-            value = opened
-            awaitCancellation()
-        } finally { withContext(NonCancellable + Dispatchers.IO) { reader?.close() } }
+    var drawPage by remember { mutableStateOf<Int?>(null) }
+    val doc by key(openAttempt) {
+        produceState<Result<Pair<PdfWork.Reader, Int>>?>(null, openAttempt) {
+            var owned: PdfWork.Reader? = null
+            try {
+                value = withContext(Dispatchers.IO) {
+                    try {
+                        val r = PdfWork.Reader(file)
+                        owned = r
+                        val count = r.count
+                        require(count > 0)
+                        Result.success(r to count)
+                    } catch (e: CancellationException) { throw e }
+                    catch (e: Exception) {
+                        owned?.close(); owned = null
+                        Result.failure(e)
+                    }
+                }
+                awaitCancellation()
+            } finally { withContext(NonCancellable + Dispatchers.IO) { owned?.close() } }
+        }
     }
-    val reader = doc?.getOrNull()
-    // Don't call a closed/native renderer from the display path during disposal.
-    val total = remember(reader) { reader?.count ?: 0 }
+    val reader = doc?.getOrNull()?.first
+    val total = doc?.getOrNull()?.second ?: 0
     val current = if (total > 0) index.coerceIn(0, total - 1) else 0
     LaunchedEffect(reader, current) {
         if (reader != null && positionKey != null) {
@@ -102,7 +139,7 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
         if (total > 0) { index = i.coerceIn(0, total - 1); zoom = 1f }
     }
     val openAnother = { if (!openExternal(context, s.path)) vm.ops.say(vm.app.loc.getString(R.string.no_app)) }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(ak.bg)) {
         TopBar(file.name, { vm.back() }) {
             if (!s.secure) {
                 Ic(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.open_with), openAnother)
@@ -112,7 +149,9 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
         }
 
         when {
-            doc == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            doc == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                PdfProgress(stringResource(R.string.pdf_opening))
+            }
             reader == null -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Empty(Icons.Rounded.PictureAsPdf, stringResource(R.string.cannot_show), stringResource(R.string.pdf_locked)) {
                     TextButton({ openAttempt++ }) { Text(stringResource(R.string.try_again)) }
@@ -120,64 +159,84 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
                 }
             }
             else -> {
-                // Buttons remain usable on TV and non-touch devices; gestures are optional.
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    TextButton({ move(current - 1) }, enabled = current > 0) { Text(stringResource(R.string.previous)) }
-                    TextButton({ goto = true }) { Text("${current + 1}/$total") }
-                    TextButton({ move(current + 1) }, enabled = current + 1 < total) { Text(stringResource(R.string.next)) }
-                    TextButton({ zoom = (zoom / 1.25f).coerceAtLeast(1f) }) { Text("−") }
-                    TextButton({ zoom = (zoom * 1.25f).coerceAtMost(4f) }) { Text("+") }
-                    if (!s.secure && !LocalTv.current) Ic(Icons.Rounded.Edit, stringResource(R.string.pdf_draw), { drawPage = current })
-                }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val width = maxWidth
-                    val px = with(LocalDensity.current) { (width * zoom).roundToPx() }.coerceIn(1, 2600)
-                    var renderAttempt by remember(reader, current) { mutableIntStateOf(0) }
-                    val page by produceState<Result<Bitmap>?>(null, reader, current, px, renderAttempt) {
-                        value = null
-                        value = withContext(Dispatchers.IO) {
-                            try { Result.success(reader.page(current, px)) }
-                            catch (e: CancellationException) { throw e }
-                            catch (e: Exception) { Result.failure(e) }
-                        }
-                    }
-                    when {
-                        page == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        page?.isFailure == true -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Empty(Icons.Rounded.PictureAsPdf, stringResource(R.string.pdf_page_failed), stringResource(R.string.pdf_page_error_detail)) {
-                                TextButton({ renderAttempt++ }) { Text(stringResource(R.string.try_again)) }
-                                if (!s.secure) TextButton(openAnother) { Text(stringResource(R.string.open_with)) }
-                            }
-                        }
-                        else -> page?.getOrNull()?.let { b ->
-                            // Aspect-ratio always reflects rendered content; no infinite height constraint.
-                            val ratio = b.height.toFloat() / b.width
-                            val w = minOf(width * zoom, 3600.dp / ratio).coerceAtLeast(1.dp)
-                            val h = (w * ratio).coerceAtLeast(1.dp)
-                            Box(Modifier.fillMaxSize().pointerInput(reader, current) {
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
-                                    do {
-                                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                                        if (event.changes.count { it.pressed } > 1) {
-                                            zoom = (zoom * event.calculateZoom()).coerceIn(1f, 4f)
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    } while (event.changes.any { it.pressed })
+                val renderMutex = remember(reader) { Mutex() }
+                // A page change resets all display state immediately; only a same-page zoom update keeps its bitmap.
+                key(reader, current) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(ak.card)) {
+                        val width = (maxWidth - 24.dp).coerceAtLeast(1.dp)
+                        val basePx = with(LocalDensity.current) { width.roundToPx() }.coerceAtLeast(1)
+                        val requestedPx = PdfWork.previewWidth(basePx, zoom)
+                        var renderPx by remember(basePx) { mutableIntStateOf(PdfWork.previewWidth(basePx, 1f)) }
+                        var renderAttempt by remember { mutableIntStateOf(0) }
+                        var page by remember { mutableStateOf<Result<PdfWork.Preview>?>(null) }
+                        var rendering by remember { mutableStateOf(true) }
+                        var refreshFailed by remember { mutableStateOf(false) }
+                        // A continuous pinch only changes layout; render a bounded resolution tier when the gesture settles.
+                        LaunchedEffect(requestedPx) { delay(180); renderPx = requestedPx }
+                        LaunchedEffect(renderPx, renderAttempt) {
+                            rendering = true; refreshFailed = false
+                            val rendered = renderMutex.withLock {
+                                withContext(Dispatchers.IO) {
+                                    try { Result.success(reader.preview(current, renderPx)) }
+                                    catch (e: CancellationException) { throw e }
+                                    catch (e: Exception) { Result.failure(e) }
                                 }
-                            }.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
-                                contentAlignment = Alignment.TopCenter) {
-                                Image(b.asImageBitmap(), stringResource(R.string.page_n, current + 1),
-                                    Modifier.width(w).height(h).background(Color.White), contentScale = ContentScale.FillBounds)
+                            }
+                            if (rendered.isFailure && page?.isSuccess == true) refreshFailed = true else page = rendered
+                            rendering = false
+                        }
+                        when {
+                            page == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                PdfProgress(stringResource(R.string.pdf_rendering, current + 1))
+                            }
+                            page?.isFailure == true -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                PdfPageError(s.secure, { renderAttempt++ }, openAnother)
+                            }
+                            else -> page?.getOrNull()?.let { preview ->
+                                val b = preview.bitmap
+                                val ratio = b.height.toFloat() / b.width
+                                val w = minOf(width * zoom, 3600.dp / ratio).coerceAtLeast(1.dp)
+                                val h = (w * ratio).coerceAtLeast(1.dp)
+                                Column(Modifier.fillMaxSize()) {
+                                    if (preview.blank || refreshFailed) {
+                                        PdfNotice(
+                                            stringResource(if (refreshFailed) R.string.pdf_refresh_failed else R.string.pdf_blank_notice),
+                                            { renderAttempt++ },
+                                            if (s.secure) null else openAnother)
+                                    }
+                                    if (rendering) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    Box(Modifier.weight(1f).fillMaxWidth().pointerInput(reader, current) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                            do {
+                                                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                                if (event.changes.count { it.pressed } > 1) {
+                                                    zoom = (zoom * event.calculateZoom()).coerceIn(1f, 4f)
+                                                    event.changes.forEach { it.consume() }
+                                                }
+                                            } while (event.changes.any { it.pressed })
+                                        }
+                                    }.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()).padding(12.dp),
+                                        contentAlignment = Alignment.TopCenter) {
+                                        Surface(Modifier.width(w).height(h), color = Color.White, shadowElevation = 4.dp,
+                                            border = BorderStroke(1.dp, ak.line)) {
+                                            Image(b.asImageBitmap(), stringResource(R.string.page_n, current + 1),
+                                                Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                PdfReaderToolbar(current, total, zoom, !s.secure && !LocalTv.current,
+                    { move(current - 1) }, { move(current + 1) }, { goto = true },
+                    { zoom = (zoom / 1.25f).coerceAtLeast(1f) }, { zoom = (zoom * 1.25f).coerceAtMost(4f) },
+                    { zoom = 1f }, { drawPage = current })
             }
         }
     }
-    if (showTools && !s.secure) PdfToolsDialog(file) { showTools = false }
+    if (showTools && !s.secure) PdfToolsDialogInternal(file, total.takeIf { it > 0 }) { showTools = false }
     if (!s.secure) drawPage?.let { PdfAnnotationDialog(file, it) { drawPage = null } }
     if (goto && total > 0) {
         var number by remember { mutableStateOf((current + 1).toString()) }
@@ -187,6 +246,75 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)) },
             confirmButton = { TextButton({ target?.let { move(it - 1); goto = false } }, enabled = target != null) { Text(stringResource(R.string.pdf_go)) } },
             dismissButton = { TextButton({ goto = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+@Composable
+private fun PdfProgress(label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CircularProgressIndicator(Modifier.size(34.dp))
+        Text(label, color = ak.dim, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+internal fun PdfPageError(secure: Boolean, retry: () -> Unit, open: () -> Unit) {
+    Empty(Icons.Rounded.PictureAsPdf, stringResource(R.string.pdf_page_failed), stringResource(R.string.pdf_page_error_detail)) {
+        Button(retry) { Text(stringResource(R.string.try_again)) }
+        if (!secure) TextButton(open) { Text(stringResource(R.string.open_with)) }
+    }
+}
+
+@Composable
+internal fun PdfNotice(message: String, retry: () -> Unit, open: (() -> Unit)?) {
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), color = ak.cardHi,
+        shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, ak.line)) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(Icons.Rounded.Info, null, Modifier.size(20.dp), tint = ak.blueText)
+                Text(message, Modifier.weight(1f), color = ak.text, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(retry) { Text(stringResource(R.string.try_again)) }
+                open?.let { TextButton(it) { Text(stringResource(R.string.open_with)) } }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PdfReaderToolbar(page: Int, count: Int, zoom: Float, canDraw: Boolean,
+                              previous: () -> Unit, next: () -> Unit, go: () -> Unit,
+                              zoomOut: () -> Unit, zoomIn: () -> Unit, reset: () -> Unit, draw: () -> Unit) {
+    val pageLabel = stringResource(R.string.pdf_page_counter, page + 1, count)
+    val zoomLabel = stringResource(R.string.pdf_zoom_percent, (zoom * 100).roundToInt())
+    Surface(color = ak.bar, shadowElevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+            val navigation: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Ic(Icons.Rounded.ChevronLeft, stringResource(R.string.previous), previous, enabled = page > 0)
+                    TextButton(go, modifier = Modifier.semantics { contentDescription = pageLabel }) {
+                        Text("${page + 1} / $count", color = ak.blueText, fontWeight = FontWeight.SemiBold)
+                    }
+                    Ic(Icons.Rounded.ChevronRight, stringResource(R.string.next), next, enabled = page + 1 < count)
+                }
+            }
+            val controls: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Ic(Icons.Rounded.ZoomOut, stringResource(R.string.pdf_zoom_out), zoomOut, enabled = zoom > 1f)
+                    TextButton(reset, modifier = Modifier.semantics { contentDescription = zoomLabel }) {
+                        Text("${(zoom * 100).roundToInt()}%", color = ak.text)
+                    }
+                    Ic(Icons.Rounded.ZoomIn, stringResource(R.string.pdf_zoom_in), zoomIn, enabled = zoom < 4f)
+                    if (canDraw) Ic(Icons.Rounded.Edit, stringResource(R.string.pdf_draw), draw, tint = ak.blueText)
+                }
+            }
+            if (maxWidth < 410.dp) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                navigation(); HorizontalDivider(color = ak.line); controls()
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                navigation(); Spacer(Modifier.width(12.dp)); controls()
+            }
+        }
     }
 }
 
@@ -200,11 +328,87 @@ private fun opName(op: PdfWork.Operation): Int = when (op) {
     PdfWork.Operation.REMOVE_PASSWORD -> R.string.pdf_remove_password
 }
 
+private fun opTitle(op: PdfWork.Operation): Int = when (op) {
+    PdfWork.Operation.COPY -> R.string.pdf_tile_pages
+    PdfWork.Operation.SPLIT -> R.string.pdf_tile_split
+    PdfWork.Operation.IMAGES -> R.string.pdf_tile_export
+    PdfWork.Operation.SMALL_COPY -> R.string.pdf_tile_small
+    PdfWork.Operation.PHOTOS -> R.string.pdf_tile_photos
+    PdfWork.Operation.TEXT -> R.string.pdf_tile_text
+    PdfWork.Operation.REMOVE_PASSWORD -> R.string.pdf_tile_unlock
+}
+
+private fun opIcon(op: PdfWork.Operation): ImageVector = when (op) {
+    PdfWork.Operation.COPY -> Icons.Rounded.MergeType
+    PdfWork.Operation.SPLIT -> Icons.Rounded.CallSplit
+    PdfWork.Operation.IMAGES -> Icons.Rounded.Image
+    PdfWork.Operation.SMALL_COPY -> Icons.Rounded.Compress
+    PdfWork.Operation.PHOTOS -> Icons.Rounded.PhotoLibrary
+    PdfWork.Operation.TEXT -> Icons.Rounded.TextFields
+    PdfWork.Operation.REMOVE_PASSWORD -> Icons.Rounded.LockOpen
+}
+
 @Composable
-fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
+private fun PdfToolCard(op: PdfWork.Operation, selected: Boolean, enabled: Boolean, modifier: Modifier, choose: () -> Unit) {
+    OutlinedCard(onClick = choose, enabled = enabled, modifier = modifier.heightIn(min = 104.dp),
+        shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, if (selected) ak.blue else ak.line),
+        colors = CardDefaults.outlinedCardColors(containerColor = if (selected) ak.blue.copy(alpha = .13f) else ak.card)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = RoundedCornerShape(12.dp), color = ak.blue.copy(alpha = .13f)) {
+                    Icon(opIcon(op), null, Modifier.padding(9.dp).size(24.dp), tint = ak.blueText)
+                }
+                if (selected) Icon(Icons.Rounded.Check, null, Modifier.size(19.dp), tint = ak.blueText)
+            }
+            Text(stringResource(opTitle(op)), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+internal fun PdfToolCatalog(selected: PdfWork.Operation, enabled: Boolean, supportUnlock: Boolean, choose: (PdfWork.Operation) -> Unit) {
+    val categories = listOf(
+        R.string.pdf_group_create to listOf(PdfWork.Operation.PHOTOS, PdfWork.Operation.TEXT),
+        R.string.pdf_group_edit to listOf(PdfWork.Operation.COPY, PdfWork.Operation.SPLIT),
+        R.string.pdf_group_export to (listOf(PdfWork.Operation.IMAGES, PdfWork.Operation.SMALL_COPY) +
+            if (supportUnlock) listOf(PdfWork.Operation.REMOVE_PASSWORD) else emptyList())
+    )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = if (maxWidth >= 660.dp) 3 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            for ((heading, items) in categories) {
+                Text(stringResource(heading), Modifier.padding(top = 5.dp), color = ak.dim, fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge)
+                for (row in items.chunked(cols)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        for (op in row) PdfToolCard(op, selected == op, enabled, Modifier.weight(1f)) { choose(op) }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfInfoCard(message: String, icon: ImageVector = Icons.Rounded.Info) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = ak.cardHi) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Icon(icon, null, Modifier.size(20.dp), tint = ak.blueText)
+            Text(message, color = ak.dim, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) = PdfToolsDialogInternal(initial, null, onClose)
+
+@Composable
+private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var op by remember(initial) { mutableStateOf(if (initial != null) PdfWork.Operation.COPY else PdfWork.Operation.PHOTOS) }
+    var catalog by remember(initial) { mutableStateOf(true) }
     var documents by remember { mutableStateOf(emptyList<Uri>()) }
     var photos by remember { mutableStateOf(emptyList<Uri>()) }
     var order by remember { mutableStateOf("") }
@@ -289,20 +493,47 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
             finally { busy = false; job = null }
         }
     }
-    Dialog(onDismissRequest = { if (!busy) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, dismissOnBackPress = !busy)) {
-        Surface(Modifier.fillMaxWidth(.95f).fillMaxHeight(.92f), color = ak.bg, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-            Column(Modifier.fillMaxSize().padding(16.dp)) {
-                Text(stringResource(R.string.pdf_tools), style = MaterialTheme.typography.titleLarge)
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(R.string.pdf_tools_description), color = ak.dim)
-                    PdfWork.Operation.entries.filter { it != PdfWork.Operation.REMOVE_PASSWORD || android.os.Build.VERSION.SDK_INT >= 35 }.forEach { mode ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = mode == op, enabled = !busy, onClick = { op = mode; outcome = null; failed = false })
-                            TextButton({ op = mode; outcome = null; failed = false }, enabled = !busy) { Text(stringResource(opName(mode))) }
-                        }
+    fun back() {
+        if (!busy) {
+            if (catalog) onClose()
+            else { catalog = true; knownPassword = ""; outcome = null; failed = false }
+        }
+    }
+    Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, dismissOnBackPress = !busy)) {
+        Surface(Modifier.fillMaxWidth(.96f).fillMaxHeight(.94f), color = ak.bg, shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!catalog) Ic(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.pdf_change_tool), ::back, enabled = !busy)
+                    else Icon(Icons.Rounded.PictureAsPdf, null, tint = ak.blueText, modifier = Modifier.size(30.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(if (catalog) R.string.pdf_tools else opTitle(op)),
+                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(if (catalog) R.string.pdf_choose_tool else R.string.pdf_configure),
+                            color = ak.dim, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (pdfMode && !removeMode) Text(stringResource(R.string.pdf_raster_warning), color = ak.dim)
-                    if (pdfMode && initial != null) Text(stringResource(R.string.pdf_first_file, initial.name))
+                    Ic(Icons.Rounded.Close, stringResource(R.string.pdf_close), onClose, enabled = !busy)
+                }
+                HorizontalDivider(color = ak.line)
+                key(catalog, op) {
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (catalog) {
+                            PdfInfoCard(stringResource(R.string.pdf_tools_description))
+                            PdfToolCatalog(op, !busy, android.os.Build.VERSION.SDK_INT >= 35) {
+                                op = it; knownPassword = ""; outcome = null; failed = false; catalog = false
+                            }
+                        } else {
+                            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = ak.card,
+                                border = BorderStroke(1.dp, ak.line)) {
+                                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(opIcon(op), null, tint = ak.blueText, modifier = Modifier.size(28.dp))
+                                    Text(stringResource(opName(op)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                }
+                            }
+                    if (pdfMode && !removeMode) PdfInfoCard(stringResource(R.string.pdf_raster_warning))
+                    if (pdfMode && !removeMode && initialPageCount != null && initialPageCount > PdfWork.MAX_PAGES) PdfInfoCard(stringResource(R.string.pdf_large_select_pages, initialPageCount))
+                    if (pdfMode && initial != null) PdfInfoCard(stringResource(R.string.pdf_first_file, initial.name), Icons.Rounded.PictureAsPdf)
                     if (!textMode && !(removeMode && initial != null)) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             TextButton({ if (photoMode) choosePhotos.launch(arrayOf("image/*")) else choosePdfs.launch(arrayOf("application/pdf")) }, enabled = !busy) {
@@ -320,14 +551,14 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                         selected.forEachIndexed { i, u ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("${i + 1}. " + (u.lastPathSegment?.substringAfterLast('/')?.takeLast(55) ?: "…"), Modifier.weight(1f), maxLines = 1)
-                                TextButton({ moveSelected(i, -1) }, enabled = !busy && i > 0) { Text("↑") }
-                                TextButton({ moveSelected(i, 1) }, enabled = !busy && i < selected.lastIndex) { Text("↓") }
-                                TextButton({ replaceSelection(selected.filterIndexed { j, _ -> i != j }) }, enabled = !busy) { Text("×") }
+                                TextButton({ moveSelected(i, -1) }, modifier = Modifier.semantics { contentDescription = context.getString(R.string.pdf_move_up) }, enabled = !busy && i > 0) { Text("↑") }
+                                TextButton({ moveSelected(i, 1) }, modifier = Modifier.semantics { contentDescription = context.getString(R.string.pdf_move_down) }, enabled = !busy && i < selected.lastIndex) { Text("↓") }
+                                TextButton({ replaceSelection(selected.filterIndexed { j, _ -> i != j }) }, modifier = Modifier.semantics { contentDescription = context.getString(R.string.pdf_remove_input) }, enabled = !busy) { Text("×") }
                             }
                         }
                     }
                     if (removeMode) {
-                        Text(stringResource(R.string.pdf_password_warning), color = ak.dim)
+                        PdfInfoCard(stringResource(R.string.pdf_password_warning), Icons.Rounded.LockOpen)
                         OutlinedTextField(knownPassword, { knownPassword = it.take(256) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.pdf_known_password)) }, singleLine = true,
                             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
@@ -336,7 +567,7 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                     if (pdfMode && !removeMode) {
                         OutlinedTextField(order, { order = it.take(3000) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.pdf_page_order)) }, placeholder = { Text("3,1,2:90,4-6") }, singleLine = true)
-                        Text(stringResource(R.string.pdf_page_order_hint), color = ak.dim)
+                        Text(stringResource(R.string.pdf_page_order_hint), color = ak.dim, style = MaterialTheme.typography.bodySmall)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.pdf_rotate))
                             TextButton({ rotate = (rotate + 90) % 360 }, enabled = !busy) { Text("$rotate° ↻") }
@@ -360,22 +591,32 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                         Text(stringResource(R.string.pdf_quality, quality.toInt()))
                         Slider(quality, { quality = it }, valueRange = 40f..95f, enabled = !busy)
                     }
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                     if (failed) Text(stringResource(R.string.pdf_tool_failed), color = MaterialTheme.colorScheme.error)
-                    outcome?.let { Text(stringResource(R.string.pdf_saved, it.name), color = ak.text) }
+                    outcome?.let { PdfInfoCard(stringResource(R.string.pdf_saved, it.name), Icons.Rounded.Check) }
+
+                        }
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ if (busy) job?.cancel() else onClose() }) { Text(stringResource(if (busy) R.string.cancel else R.string.pdf_close)) }
-                    Button(::start, enabled = !busy && when {
-                        textMode -> inputText.isNotBlank()
-                        photoMode -> photos.isNotEmpty()
-                        removeMode -> knownPassword.isNotEmpty() && (initial != null || selected.isNotEmpty())
-                        else -> initial != null || documents.isNotEmpty()
-                    }) { Text(stringResource(R.string.pdf_save_copy)) }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (!catalog) Surface(color = ak.bar, shadowElevation = 4.dp) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton({ if (busy) job?.cancel() else back() }, Modifier.weight(1f)) {
+                            Text(stringResource(if (busy) R.string.cancel else R.string.pdf_change_tool))
+                        }
+                        Button(::start, Modifier.weight(1f), enabled = !busy && when {
+                            textMode -> inputText.isNotBlank()
+                            photoMode -> photos.isNotEmpty()
+                            removeMode -> knownPassword.isNotEmpty() && (initial != null || selected.isNotEmpty())
+                            else -> (initial != null || documents.isNotEmpty()) &&
+                                !(initialPageCount != null && initialPageCount > PdfWork.MAX_PAGES && order.isBlank())
+                        }) { Text(stringResource(R.string.pdf_save_copy)) }
+                    }
                 }
             }
         }
     }
+
 }
 
 
@@ -390,9 +631,9 @@ private fun markName(kind: PdfWork.MarkKind): Int = when (kind) {
 private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val preview by produceState<Result<Bitmap>?>(null, source, page) {
+    val preview by produceState<Result<Pair<Bitmap, Int>>?>(null, source, page) {
         value = withContext(Dispatchers.IO) {
-            try { Result.success(PdfWork.Reader(source).use { it.page(page, 1100) }) }
+            try { Result.success(PdfWork.Reader(source).use { it.page(page, 1100) to it.count }) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { Result.failure(e) }
         }
@@ -401,6 +642,9 @@ private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
     var strokes by remember { mutableStateOf(emptyList<PdfWork.Stroke>()) }
     var active by remember { mutableStateOf(emptyList<PdfWork.MarkPoint>()) }
     var onlyPage by remember { mutableStateOf(false) }
+    val documentPages = preview?.getOrNull()?.second ?: 0
+    val large = documentPages > PdfWork.MAX_PAGES
+    LaunchedEffect(large) { if (large) onlyPage = true }
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -408,26 +652,43 @@ private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
 
     Dialog(onDismissRequest = { if (!busy) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = !busy, dismissOnClickOutside = false)) {
         Surface(Modifier.fillMaxWidth(.97f).fillMaxHeight(.96f), color = ak.bg, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
-            Column(Modifier.padding(12.dp)) {
-                Text(stringResource(R.string.pdf_draw), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.pdf_draw_warning), color = ak.dim)
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    PdfWork.MarkKind.entries.forEach { m ->
-                        TextButton({ kind = m }, enabled = !busy) {
-                            Text(if (m == kind) "✓ " + stringResource(markName(m)) else stringResource(markName(m)))
-                        }
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.pdf_draw), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.page_n, page + 1), style = MaterialTheme.typography.bodySmall, color = ak.dim)
                     }
-                    TextButton({ strokes = strokes.dropLast(1); saved = null }, enabled = !busy && strokes.isNotEmpty()) { Text(stringResource(R.string.pdf_undo_mark)) }
-                    TextButton({ strokes = emptyList(); saved = null }, enabled = !busy && strokes.isNotEmpty()) { Text(stringResource(R.string.pdf_clear_marks)) }
+                    Ic(Icons.Rounded.Close, stringResource(R.string.pdf_close), onClose, enabled = !busy)
                 }
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Surface(Modifier.fillMaxWidth().padding(vertical = 6.dp), color = ak.cardHi, shape = RoundedCornerShape(14.dp)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PdfWork.MarkKind.entries.forEach { m ->
+                            FilterChip(selected = kind == m, onClick = { kind = m; active = emptyList() },
+                                enabled = !busy, label = { Text(stringResource(markName(m)), maxLines = 1) },
+                                leadingIcon = {
+                                    Icon(when (m) {
+                                        PdfWork.MarkKind.PEN -> Icons.Rounded.Draw
+                                        PdfWork.MarkKind.HIGHLIGHT -> Icons.Rounded.BorderColor
+                                        PdfWork.MarkKind.SIGNATURE -> Icons.Rounded.Gesture
+                                    }, null, Modifier.size(18.dp), tint = if (kind == m) ak.blueText else ak.dim)
+                                },
+                                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = ak.blue.copy(alpha = .18f)))
+                        }
+                        Ic(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.pdf_undo_mark), { strokes = strokes.dropLast(1); saved = null },
+                            enabled = !busy && strokes.isNotEmpty())
+                        Ic(Icons.Rounded.DeleteOutline, stringResource(R.string.pdf_clear_marks), { strokes = emptyList(); saved = null },
+                            enabled = !busy && strokes.isNotEmpty())
+                    }
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(ak.card, RoundedCornerShape(12.dp)).padding(8.dp), contentAlignment = Alignment.Center) {
                     when {
-                        preview == null -> CircularProgressIndicator()
+                        preview == null -> PdfProgress(stringResource(R.string.pdf_rendering, page + 1))
                         preview?.isFailure == true -> Text(stringResource(R.string.pdf_page_failed))
-                        else -> preview?.getOrNull()?.let { b ->
+                        else -> preview?.getOrNull()?.first?.let { b ->
                             val aspect = b.width.toFloat() / b.height
-                            val width = minOf(maxWidth, maxHeight * aspect)
-                            val height = width / aspect
+                            val width = minOf(maxWidth, maxHeight * aspect).coerceAtLeast(1.dp)
+                            val height = (width / aspect).coerceAtLeast(1.dp)
                             Box(Modifier.width(width).height(height).background(Color.White)) {
                                 Image(b.asImageBitmap(), stringResource(R.string.page_n, page + 1), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
                                 Canvas(Modifier.fillMaxSize().pointerInput(kind, busy) {
@@ -480,15 +741,19 @@ private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (failed) Text(stringResource(R.string.pdf_tool_failed), color = MaterialTheme.colorScheme.error)
                 saved?.let { Text(stringResource(R.string.pdf_saved, it.name), color = ak.text) }
+                if (large) Text(stringResource(R.string.pdf_large_mark_page_only, documentPages), color = ak.blueText,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(onlyPage, { onlyPage = it }, enabled = !busy)
-                    Text(stringResource(R.string.pdf_only_annotated_page))
+                    Checkbox(onlyPage || large, { onlyPage = it }, enabled = !busy && !large)
+                    Text(stringResource(R.string.pdf_only_annotated_page), style = MaterialTheme.typography.bodyMedium)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton({ if (busy) job?.cancel() else onClose() }) { Text(stringResource(if (busy) R.string.cancel else R.string.pdf_close)) }
+                Text(stringResource(R.string.pdf_draw_warning), color = ak.dim, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 5.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton({ if (busy) job?.cancel() else onClose() }, Modifier.weight(1f)) { Text(stringResource(if (busy) R.string.cancel else R.string.pdf_close)) }
                     Button({
                         if (busy || strokes.isEmpty()) return@Button
-                        val options = PdfWork.Options(PdfWork.Operation.COPY, order = if (onlyPage) (page + 1).toString() else "",
+                        val options = PdfWork.Options(PdfWork.Operation.COPY, order = if (onlyPage || large) (page + 1).toString() else "",
                             marks = listOf(PdfWork.PageMarks(page, strokes)))
                         busy = true; failed = false; saved = null
                         job = scope.launch {
@@ -503,7 +768,7 @@ private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
                             catch (e: Exception) { failed = true }
                             finally { busy = false; job = null }
                         }
-                    }, enabled = !busy && strokes.isNotEmpty() && preview?.isSuccess == true) { Text(stringResource(R.string.pdf_save_copy)) }
+                    }, Modifier.weight(1f), enabled = !busy && strokes.isNotEmpty() && preview?.isSuccess == true) { Text(stringResource(R.string.pdf_save_copy)) }
                 }
             }
         }
