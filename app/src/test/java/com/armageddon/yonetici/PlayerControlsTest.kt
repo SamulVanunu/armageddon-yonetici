@@ -231,6 +231,13 @@ class PlayerControlsTest {
         rule.onNodeWithText(label(R.string.player_other_app)).assertDoesNotExist()
         rule.onNodeWithText(label(R.string.open_in_play)).assertDoesNotExist()
     }
+    @Test fun videoDecoderErrorShowsDiagnosticAndRetry() {
+        val st = state().apply { error = true; errorCode = "ERROR_CODE_DECODER_INIT_FAILED" }
+        show(st, actions())
+        rule.onNodeWithText(label(R.string.player_error_decoder)).assertExists()
+        rule.onNodeWithText("ERROR_CODE_DECODER_INIT_FAILED").assertExists()
+        rule.onNodeWithText(label(R.string.try_again)).assertExists()
+    }
     @Test fun externalIntentOnlyGrantsReadAccess() {
         val uri = Uri.parse("content://com.armageddon.yonetici.files/internal/sample.mp4")
         val view = playerExternalIntent(uri, "sample.mp4")

@@ -106,6 +106,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -178,6 +179,7 @@ class PlayState {
     var subs by mutableStateOf<List<Trk>>(emptyList()); var audio by mutableStateOf<List<Trk>>(emptyList())
     var speed by mutableFloatStateOf(1f); var fit by mutableIntStateOf(0); var portrait by mutableStateOf(false)
     var resumed by mutableStateOf<Long?>(null); var cover by mutableStateOf<android.graphics.Bitmap?>(null); var artist by mutableStateOf("")
+    var errorCode by mutableStateOf<String?>(null)
     var locked by mutableStateOf(false)
     var options by mutableStateOf(PlayerOptions())
     var repeatMode by mutableIntStateOf(Player.REPEAT_MODE_OFF)
@@ -198,7 +200,7 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
     val c = LocalContext.current; val a = remember { Bio.activity(c) }
     val tv = LocalTv.current; val watch = vm.app.watch
     val st = remember(s.paths, s.secure) { PlayState().apply { index = s.index; names = s.paths.map { File(it).name }; name = names[s.index]; audioOnly = kindOf(name) == Kind.AUDIO; options = PlayerOptions.load(c) } }
-    val player = remember(st) { ExoPlayer.Builder(c).setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true).build() }
+    val player = remember(st) { ExoPlayer.Builder(c, DefaultRenderersFactory(c).setEnableDecoderFallback(true)).setAudioAttributes(androidx.media3.common.AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true).build() }
     val scope = rememberCoroutineScope()
     val subtitleDir = remember(player) { File(c.cacheDir, "player_subtitles/" + UUID.randomUUID()) }
     // Session-only copies of explicitly chosen subtitles. Never save paths or content in preferences.
@@ -268,21 +270,35 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
     fun isVideo(i: Int) = kindOf(s.paths[i]) == Kind.VIDEO
     val saved: (Int) -> Long = { i -> if (s.secure || !isVideo(i)) 0 else watch.get(s.paths[i])?.position ?: 0 }
     val save = { if (!s.secure && isVideo(st.index) && player.duration > 0) watch.save(s.paths[st.index], player.currentPosition, player.duration) }
+    var restart by remember(player) { mutableIntStateOf(0) }
+    var dimensionsKnown by remember(player) { mutableStateOf(false) }
+    var videoSelected by remember(player) { mutableStateOf(false) }
+    var firstFrame by remember(player) { mutableStateOf(false) }
+    var compatibilitySurface by remember(player) { mutableStateOf(false) }
+    fun fail(code: String) {
+        st.errorCode = code; st.error = true; st.loading = false
+    }
     val uiLocale = LocalConfiguration.current.locales[0]
-    LaunchedEffect(player) {
+    LaunchedEffect(player, restart) {
         fun tracks(type: Int): List<Trk> = player.currentTracks.groups.filter { it.type == type && it.isSupported }.flatMap { g -> List(g.length) { i -> val f = g.getTrackFormat(i)
             val lang = f.language?.takeIf { it != "und" }?.let { l -> java.util.Locale.forLanguageTag(l).let { it.getDisplayLanguage(uiLocale) }.replaceFirstChar { it.uppercase() } }
             Trk(listOfNotNull(lang, f.label?.takeIf { it != lang }).joinToString(" • ").ifEmpty { "${i + 1}" }, g.isTrackSelected(i), g, i) } }
-        player.addListener(object : Player.Listener {
+        val listener = object : Player.Listener {
             override fun onEvents(p: Player, e: Player.Events) { st.playing = p.isPlaying; st.loading = p.playbackState == Player.STATE_BUFFERING; st.ended = p.playbackState == Player.STATE_ENDED; st.duration = p.duration.coerceAtLeast(0); st.position = p.currentPosition; st.buffered = p.bufferedPosition.coerceAtLeast(0L); st.speed = p.playbackParameters.speed }
             override fun onMediaItemTransition(m: MediaItem?, reason: Int) {
                 val before = st.index
-                st.index = player.currentMediaItemIndex.coerceIn(s.paths.indices); st.name = st.names[st.index]; st.audioOnly = !isVideo(st.index); st.error = false; st.resumed = null; st.buffered = 0L
-                if (before != st.index) { st.cover = null; st.artist = ""; pendingLabel = manual[st.index]?.first?.let { c.getString(R.string.player_subtitle_label, it.name) }; showManual(st.index) }
+                st.index = player.currentMediaItemIndex.coerceIn(s.paths.indices); st.name = st.names[st.index]; st.audioOnly = !isVideo(st.index); st.error = false; st.errorCode = null; st.resumed = null; st.buffered = 0L
+                if (before != st.index) { firstFrame = false; dimensionsKnown = false; st.cover = null; st.artist = ""; pendingLabel = manual[st.index]?.first?.let { c.getString(R.string.player_subtitle_label, it.name) }; showManual(st.index) }
                 if (before != st.index && reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) saved(st.index).let { if (it > 0) { player.seekTo(it); st.resumed = it } }
             }
             override fun onTracksChanged(t: Tracks) {
                 st.subs = tracks(C.TRACK_TYPE_TEXT); st.audio = tracks(C.TRACK_TYPE_AUDIO)
+                videoSelected = t.isTypeSelected(C.TRACK_TYPE_VIDEO)
+                if (!st.audioOnly && t.groups.any { it.type == C.TRACK_TYPE_VIDEO } && !videoSelected &&
+                    t.groups.filter { it.type == C.TRACK_TYPE_VIDEO }.none { it.isSupported }) {
+                    player.pause()
+                    fail("ERROR_CODE_DECODING_FORMAT_UNSUPPORTED")
+                }
                 val label = pendingLabel
                 if (label != null) st.subs.firstOrNull { it.group.getTrackFormat(it.index).label == label }?.let { selected ->
                     pendingLabel = null
@@ -290,17 +306,38 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
                         .setOverrideForType(TrackSelectionOverride(selected.group.mediaTrackGroup, selected.index)).build()
                 }
             }
-            override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0) st.portrait = v.height > v.width * v.pixelWidthHeightRatio }
+            override fun onVideoSizeChanged(v: VideoSize) { if (v.width > 0 && v.height > 0) { st.portrait = v.height > v.width * v.pixelWidthHeightRatio; dimensionsKnown = true } }
             override fun onMediaMetadataChanged(m: androidx.media3.common.MediaMetadata) { st.artist = listOfNotNull(m.artist?.toString(), m.albumTitle?.toString()).joinToString(" • "); st.cover = m.artworkData?.let { runCatching { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }.getOrNull() } }
-            override fun onPlayerError(e: PlaybackException) { st.error = true }
-        })
-        val l = withContext(Dispatchers.IO) { s.paths.map { mediaItem(c, it, !s.secure) } }
-        baseItems = l
-        val at = saved(s.index)
-        player.setMediaItems(l, s.index, at); if (at > 0) st.resumed = at
-        player.prepare(); player.playWhenReady = true
-        var n = 0
-        while (true) { delay(250); st.position = player.currentPosition; st.buffered = player.bufferedPosition.coerceAtLeast(0L); if (++n % 20 == 0 && player.isPlaying) save() }
+            override fun onRenderedFirstFrame() { firstFrame = true }
+            override fun onPlayerError(e: PlaybackException) { fail(e.errorCodeName) }
+        }
+        player.addListener(listener)
+        try {
+            st.loading = true
+            if (baseItems.isEmpty()) {
+                val index = st.index
+                val l = withContext(Dispatchers.IO) { s.paths.map { mediaItem(c, it, !s.secure) } }
+                val at = saved(index)
+                player.setMediaItems(l, index, at)
+                baseItems = l
+                if (at > 0) st.resumed = at
+            }
+            player.prepare(); player.playWhenReady = true
+            var n = 0
+            while (true) { delay(250); st.position = player.currentPosition; st.buffered = player.bufferedPosition.coerceAtLeast(0L); if (++n % 20 == 0 && player.isPlaying) save() }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { fail(if (e is java.io.IOException || e is SecurityException) "ERROR_CODE_IO_FILE_NOT_FOUND_OR_DENIED" else "ERROR_CODE_LOCAL_PREPARATION_FAILED") }
+        finally { player.removeListener(listener) }
+    }
+    // Detect the specific case where audio/clock runs but the selected video surface never receives a frame.
+    LaunchedEffect(player, st.index, st.playing, videoSelected, firstFrame, st.error) {
+        if (!st.audioOnly && st.playing && videoSelected && !firstFrame && !st.error) {
+            delay(12_000)
+            if (st.playing && videoSelected && !firstFrame && !st.error) {
+                player.pause()
+                fail("ERROR_CODE_VIDEO_FRAME_NOT_RENDERED")
+            }
+        }
     }
     LaunchedEffect(st.resumed) { if (st.resumed != null) { delay(8000); st.resumed = null } }
     val owner = LocalLifecycleOwner.current
@@ -325,11 +362,12 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
     DisposableEffect(video) {
         val w = a?.window
         if (w == null || !video) return@DisposableEffect onDispose {}
+        val previousOrientation = a.requestedOrientation
         val bars = WindowCompat.getInsetsController(w, w.decorView).apply { systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; hide(WindowInsetsCompat.Type.systemBars()) }
-        onDispose { bars.show(WindowInsetsCompat.Type.systemBars()); w.attributes = w.attributes.apply { screenBrightness = -1f }; a.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+        onDispose { bars.show(WindowInsetsCompat.Type.systemBars()); w.attributes = w.attributes.apply { screenBrightness = -1f }; a.requestedOrientation = previousOrientation }
     }
     var turned by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(video, st.portrait, turned) { if (!tv && video) a?.requestedOrientation = turned ?: if (st.portrait) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+    LaunchedEffect(video, dimensionsKnown, st.portrait, turned) { if (!tv && video && (dimensionsKnown || turned != null)) a?.requestedOrientation = turned ?: if (st.portrait) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
     val conf = LocalConfiguration.current
     fun pick(t: Trk, type: Int) { player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false).setOverrideForType(TrackSelectionOverride(t.group.mediaTrackGroup, t.index)).build() }
     val hasPlay = remember(s.secure) { !s.secure && c.packageManager.getLaunchIntentForPackage(ARMAGEDDON_PLAY) != null }
@@ -341,7 +379,12 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
         { if (!st.locked) player.setPlaybackSpeed(it) }, { if (!st.locked) st.fit = it },
         { t -> if (!st.locked) { pendingLabel = null; if (t == null) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build() else pick(t, C.TRACK_TYPE_TEXT) } },
         { if (!st.locked) pick(it, C.TRACK_TYPE_AUDIO) },
-        { if (!st.locked) { st.error = false; player.prepare(); player.play() } }, { vm.back() },
+        { if (!st.locked) {
+            if (st.errorCode == "ERROR_CODE_VIDEO_FRAME_NOT_RENDERED" && !s.secure && !tv) compatibilitySurface = true
+            st.error = false; st.errorCode = null; firstFrame = false
+            player.stop()
+            restart++
+        } }, { vm.back() },
         { if (!st.locked) turned = if (conf.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE) ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE },
         if (hasPlay) ({ if (!st.locked) { if (openInPlay(c, s.paths[st.index])) player.pause() else vm.ops.say(vm.app.loc.getString(R.string.no_app)) } }) else null,
         external = if (s.secure) null else ({ if (!st.locked) { if (openPlayerExternally(c, s.paths[st.index])) player.pause() else vm.ops.say(vm.app.loc.getString(R.string.no_app)) } }),
@@ -352,13 +395,17 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
         sleep = { if (!st.locked) st.sleepUntil = if (it <= 0) 0L else SystemClock.elapsedRealtime() + it.coerceIn(1, 120) * 60_000L }
     )
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView({ x ->
-            PlayerView(x).apply {
+        key(player, compatibilitySurface) {
+            AndroidView(factory = { x ->
+            val view = if (compatibilitySurface) android.view.LayoutInflater.from(x)
+                .inflate(R.layout.player_texture_surface, null) as PlayerView else PlayerView(x)
+            view.apply {
+                setEnableComposeSurfaceSyncWorkaround(android.os.Build.VERSION.SDK_INT == 34 && !compatibilitySurface)
                 this.player = player; useController = false; isFocusable = false; descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS; setShutterBackgroundColor(android.graphics.Color.BLACK)
                 // Siyah kutu yerine ince siyah kenarlı beyaz yazı.
                 subtitleView?.setStyle(CaptionStyleCompat(android.graphics.Color.WHITE, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
             }
-        }, Modifier.fillMaxSize(), { v ->
+        }, modifier = Modifier.fillMaxSize(), onReset = null, onRelease = { it.player = null }, update = { v ->
             v.keepScreenOn = st.playing && video
             v.resizeMode = when (st.fit) { 1 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; 2 -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT }
             v.subtitleView?.apply {
@@ -367,7 +414,8 @@ fun PlayerScreen(vm: Vm, s: Screen.Player) {
                 setStyle(CaptionStyleCompat(when (st.options.subtitleColor) { 1 -> android.graphics.Color.YELLOW; 2 -> android.graphics.Color.CYAN; else -> android.graphics.Color.WHITE }, 0, 0, CaptionStyleCompat.EDGE_TYPE_OUTLINE, android.graphics.Color.BLACK, null))
                 setFractionalTextSize(.0533f * st.options.subtitleSize / 100f)
             }
-        }, { it.player = null })
+        })
+        }
         ArmageddonTheme(true) { if (st.audioOnly && !st.locked) AudioControls(st, act) else VideoControls(st, act, a) }
     }
 }
@@ -747,8 +795,16 @@ private fun Failed(st: PlayState, act: PlayAct, modifier: Modifier) = Column(
         Icon(Icons.Rounded.BrokenImage, null, Modifier.size(26.dp), tint = Color(0xFFFFA7AE))
     }
     Text(stringResource(R.string.cannot_play), color = PlayerInk, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-    Text(stringResource(if (act.play != null) R.string.cannot_play_try else R.string.cannot_play_sub), color = PlayerMuted,
+    Text(stringResource(when {
+        st.errorCode == "ERROR_CODE_VIDEO_FRAME_NOT_RENDERED" -> R.string.player_error_frame
+        st.errorCode?.contains("DECOD") == true -> R.string.player_error_decoder
+        st.errorCode?.startsWith("ERROR_CODE_IO") == true -> R.string.player_error_read
+        st.errorCode?.contains("PARSING") == true -> R.string.player_error_format
+        st.errorCode == "ERROR_CODE_LOCAL_PREPARATION_FAILED" -> R.string.player_error_preparation
+        else -> if (act.play != null) R.string.cannot_play_try else R.string.cannot_play_sub
+    }), color = PlayerMuted,
         fontSize = 14.sp, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+    st.errorCode?.let { Text(it, color = PlayerMuted, fontSize = 11.sp) }
     val f = remember { FocusRequester() }; val tv = LocalTv.current
     LaunchedEffect(Unit) { if (tv) repeat(10) { delay(80); if (runCatching { f.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
     Button(act.retry, Modifier.fillMaxWidth().focusRequester(f).tvRing(CircleShape),

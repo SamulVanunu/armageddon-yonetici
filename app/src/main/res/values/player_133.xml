@@ -39,4 +39,9 @@
     <string name="player_section_playback">Playback</string>
     <string name="player_section_display">Display and audio</string>
     <string name="player_section_external">External players</string>
+    <string name="player_error_frame">Video is playing but no picture appeared. Try again or choose another player.</string>
+    <string name="player_error_decoder">The device could not initialize or use a video or audio decoder.</string>
+    <string name="player_error_read">The file could not be read. Check that it exists and storage access is granted.</string>
+    <string name="player_error_format">The file format is unsupported or damaged.</string>
+    <string name="player_error_preparation">The local player could not prepare this file.</string>
 </resources>

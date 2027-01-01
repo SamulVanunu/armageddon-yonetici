@@ -190,7 +190,8 @@ fun mediaItem(c: android.content.Context, path: String, subs: Boolean): MediaIte
     val b = MediaItem.Builder().setUri(android.net.Uri.fromFile(v))
     if (subs && kindOf(v.name) == Kind.VIDEO) {
         val mine = java.util.Locale.getDefault().language
-        val l = com.armageddon.yonetici.data.Subtitles.find(v).sortedByDescending { com.armageddon.yonetici.data.Subtitles.language(v, it) == mine }
+        val l = try { com.armageddon.yonetici.data.Subtitles.find(v).sortedByDescending { com.armageddon.yonetici.data.Subtitles.language(v, it) == mine } }
+        catch (_: SecurityException) { emptyList() }
         b.setSubtitleConfigurations(l.mapIndexedNotNull { i, f -> subtitle(c, v, f, i == 0) })
     }
     return b.build()

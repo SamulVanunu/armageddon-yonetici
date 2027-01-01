@@ -39,4 +39,9 @@
     <string name="player_section_playback">Oynatma</string>
     <string name="player_section_display">Görüntü ve ses</string>
     <string name="player_section_external">Harici oynatıcılar</string>
+    <string name="player_error_frame">Oynatma başladı ancak görüntü gelmedi. Tekrar dene veya başka bir oynatıcı seç.</string>
+    <string name="player_error_decoder">Cihaz video veya ses kod çözücüsünü başlatamadı ya da kullanamadı.</string>
+    <string name="player_error_read">Dosya okunamadı. Dosyanın mevcut olduğunu ve depolama iznini kontrol et.</string>
+    <string name="player_error_format">Dosya biçimi desteklenmiyor veya dosya bozuk.</string>
+    <string name="player_error_preparation">Yerel oynatıcı dosyayı hazırlayamadı.</string>
 </resources>

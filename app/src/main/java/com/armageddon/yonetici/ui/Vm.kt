@@ -538,7 +538,8 @@ class Vm(application: Application) : AndroidViewModel(application) {
         if (item.isDir) { openFolder(item.path); return true }
         if (extOf(item.name) == "apk" || extOf(item.name) in Backup.bundleExt) { dialog = Dialog.Install(item.file); return true }
         if (hiddenByXiaomi(item.name)) { dialog = Dialog.CannotOpen(item.name, item.path, null); return true }
-        val same = siblings.filter { it.kind == item.kind }.map { it.path }.ifEmpty { listOf(item.path) }
+        val matching = siblings.filter { it.kind == item.kind }.map { it.path }.distinct()
+        val same = if (item.path in matching) matching else listOf(item.path) + matching
         val i = same.indexOf(item.path).coerceAtLeast(0)
         when (item.kind) {
             Kind.IMAGE -> open(Screen.Images(same, i))
