@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import android.os.Environment
@@ -27,6 +30,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @Config(sdk = [35], qualifiers = "tr-w393dp-h851dp-xhdpi", application = App::class)
 class ReleaseHistoryScreenTest {
     @get:Rule val rule = createComposeRule()
@@ -68,16 +72,31 @@ class ReleaseHistoryScreenTest {
         val prefs = app.getSharedPreferences("release_history", 0)
         prefs.edit().putInt("last_seen_code", 11).commit()
         val vm = Vm(app)
+        val remoteMode = object : androidx.compose.ui.input.InputModeManager {
+            override val inputMode = androidx.compose.ui.input.InputMode.Keyboard
+            override fun requestInputMode(inputMode: androidx.compose.ui.input.InputMode) = true
+        }
         rule.setContent {
-            CompositionLocalProvider(LocalTv provides true) {
+            CompositionLocalProvider(LocalTv provides true, androidx.compose.ui.platform.LocalInputModeManager provides remoteMode) {
                 ArmageddonTheme(true) { Box(Modifier.fillMaxSize()) { WhatsNew(vm, true) } }
             }
         }
         rule.onNodeWithText("Neler yeni?").assertExists()
         rule.onRoot().assertExists()
         // Scroll to the end, then move focus to the confirmation control with remote arrows.
-        rule.waitForIdle()
-        repeat(8) { rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }; rule.waitForIdle() }
+        val okText = app.getString(R.string.ok)
+        val isOkFocused = isFocused() and (hasText(okText) or hasAnyDescendant(hasText(okText)))
+        rule.waitUntil(8000) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS)
+            rule.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty()
+        }
+        repeat(12) {
+            if (rule.onAllNodes(isOkFocused).fetchSemanticsNodes().isEmpty()) {
+                rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+                rule.waitForIdle()
+            }
+        }
+        rule.onNode(isOkFocused).assertExists()
         rule.onRoot().performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionCenter) }
         rule.waitForIdle()
         rule.onNodeWithText("Neler yeni?").assertDoesNotExist()
