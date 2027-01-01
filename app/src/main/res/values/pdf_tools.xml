@@ -30,4 +30,15 @@
     <string name="pdf_saved">Saved in Downloads/%1$s</string>
     <string name="pdf_close">Close</string>
     <string name="pdf_save_copy">Create copy</string>
+    <string name="pdf_remove_password">Remove a known password (Android 15+)</string>
+    <string name="pdf_known_password">Current PDF password</string>
+    <string name="pdf_password_warning">Requires the correct existing password. The new copy will not be encrypted; saving may invalidate a digital signature. The original stays protected.</string>
+    <string name="pdf_draw">Draw / mark page</string>
+    <string name="pdf_pen">Pen</string>
+    <string name="pdf_marker">Visual highlighter</string>
+    <string name="pdf_visual_signature">Handwritten signature</string>
+    <string name="pdf_undo_mark">Undo</string>
+    <string name="pdf_clear_marks">Clear</string>
+    <string name="pdf_draw_warning">Freehand marks only, not text-selected highlighting or a digital signature. Save as an image-based PDF copy; original remains unchanged (up to 100 pages).</string>
+    <string name="pdf_only_annotated_page">Save only this marked page</string>
 </resources>

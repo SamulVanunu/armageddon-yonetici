@@ -30,4 +30,15 @@
     <string name="pdf_saved">İndirilenler/%1$s klasörüne kaydedildi</string>
     <string name="pdf_close">Kapat</string>
     <string name="pdf_save_copy">Kopya oluştur</string>
+    <string name="pdf_remove_password">Bilinen parolayı kaldır (Android 15+)</string>
+    <string name="pdf_known_password">Mevcut PDF parolası</string>
+    <string name="pdf_password_warning">Doğru mevcut parola gerekir. Yeni kopya şifresiz olur; kaydetme dijital imzayı geçersiz kılabilir. Özgün dosya korumalı kalır.</string>
+    <string name="pdf_draw">Sayfaya çiz / işaretle</string>
+    <string name="pdf_pen">Kalem</string>
+    <string name="pdf_marker">Görsel vurgulama</string>
+    <string name="pdf_visual_signature">El yazısı imza</string>
+    <string name="pdf_undo_mark">Geri al</string>
+    <string name="pdf_clear_marks">Temizle</string>
+    <string name="pdf_draw_warning">Serbest çizimdir; metin seçerek vurgulama veya dijital imza değildir. Görsel PDF kopyası kaydedilir; özgün dosya korunur (en fazla 100 sayfa).</string>
+    <string name="pdf_only_annotated_page">Yalnızca işaretlenen sayfayı kaydet</string>
 </resources>

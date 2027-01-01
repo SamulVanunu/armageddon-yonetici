@@ -77,6 +77,19 @@ class PdfWorkTest {
         }
     }
 
+    @Test fun boundedVisualMarkDrawsAtNormalizedCoordinates() {
+        val b = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888)
+        try {
+            b.eraseColor(Color.WHITE)
+            PdfWork.drawMarks(b, listOf(PdfWork.Stroke(PdfWork.MarkKind.PEN,
+                listOf(PdfWork.MarkPoint(.1f,.5f), PdfWork.MarkPoint(.9f,.5f)))))
+            assertTrue(Color.red(b.getPixel(50, 50)) < 180)
+            assertEquals(Color.WHITE, b.getPixel(5, 5))
+            assertTrue(runCatching { PdfWork.validateStrokes(listOf(PdfWork.Stroke(PdfWork.MarkKind.PEN,
+                listOf(PdfWork.MarkPoint(Float.NaN, .5f))))) }.isFailure)
+        } finally { b.recycle() }
+    }
+
     @Test fun failureDoesNotOverwriteOrExposePartialOutput() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val root = java.nio.file.Files.createTempDirectory("pdfwork-test").toFile()

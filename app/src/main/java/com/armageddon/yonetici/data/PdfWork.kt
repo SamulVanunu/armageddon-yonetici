@@ -36,6 +36,51 @@ internal object PdfWork {
     const val MAX_TEXT = 60_000
 
     data class PageChoice(val index: Int, val rotation: Int = 0)
+    enum class MarkKind { PEN, HIGHLIGHT, SIGNATURE }
+    data class MarkPoint(val x: Float, val y: Float)
+    data class Stroke(val kind: MarkKind, val points: List<MarkPoint>)
+    data class PageMarks(val page: Int, val strokes: List<Stroke>)
+
+    const val MAX_STROKES = 80
+    const val MAX_POINTS = 6000
+    internal fun validateStrokes(strokes: List<Stroke>) {
+        require(strokes.size <= MAX_STROKES && strokes.sumOf { it.points.size } <= MAX_POINTS)
+        require(strokes.all { it.points.isNotEmpty() && it.points.all { p ->
+            p.x.isFinite() && p.y.isFinite() && p.x in 0f..1f && p.y in 0f..1f
+        } })
+    }
+
+    internal fun drawMarks(bitmap: Bitmap, strokes: List<Stroke>) {
+        validateStrokes(strokes)
+        val canvas = Canvas(bitmap)
+        for (stroke in strokes) {
+            val width = bitmap.width * if (stroke.kind == MarkKind.HIGHLIGHT) .022f else .005f
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = when (stroke.kind) {
+                    MarkKind.PEN -> Color.rgb(20, 30, 40)
+                    MarkKind.HIGHLIGHT -> 0x77FFDF00
+                    MarkKind.SIGNATURE -> Color.rgb(10, 58, 150)
+                }
+                style = Paint.Style.STROKE
+                strokeWidth = width.coerceAtLeast(1f)
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            val points = stroke.points
+            val first = points.first()
+            if (points.size == 1) {
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(first.x * bitmap.width, first.y * bitmap.height, paint.strokeWidth / 2, paint)
+            } else {
+                val path = android.graphics.Path().apply {
+                    moveTo(first.x * bitmap.width, first.y * bitmap.height)
+                    for (p in points.drop(1)) lineTo(p.x * bitmap.width, p.y * bitmap.height)
+                }
+                canvas.drawPath(path, paint)
+            }
+        }
+    }
+
     data class Paper(val width: Int, val height: Int) {
         init { require(width in 100..1300 && height in 100..1300) }
         fun landscape() = Paper(height, width)
@@ -94,7 +139,7 @@ internal object PdfWork {
         val count: Int get() = synchronized(this) { check(!closed); renderer.pageCount }
 
         @Synchronized fun page(index: Int, desiredWidth: Int, rotation: Int = 0,
-                               annotation: String = ""): Bitmap {
+                               annotation: String = "", marks: List<Stroke> = emptyList()): Bitmap {
             check(!closed)
             require(rotation in listOf(0, 90, 180, 270))
             val bitmap = renderer.openPage(index).use { p ->
@@ -126,6 +171,7 @@ internal object PdfWork {
                         c.drawText(clipped, inset, base, p)
                     }
                 }
+                drawMarks(bitmap, marks)
                 if (rotation == 0) return bitmap
                 val m = Matrix().apply { postRotate(rotation.toFloat()) }
                 return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, m, true).also {
@@ -265,7 +311,7 @@ internal object PdfWork {
         private var current = -1
         private var reader: Reader? = null
         init { count = counts.fold(0) { sum, n -> Math.addExact(sum, n) }; require(count > 0) }
-        fun render(choice: PageChoice, width: Int, rotate: Int, annotation: String): Bitmap {
+        fun render(choice: PageChoice, width: Int, rotate: Int, annotation: String, marks: List<Stroke>): Bitmap {
             var page = choice.index
             val file = counts.indexOfFirst { n -> if (page < n) true else { page -= n; false } }
             require(file >= 0 && choice.index >= 0)
@@ -273,19 +319,38 @@ internal object PdfWork {
                 reader?.close(); reader = null
                 reader = Reader(files[file]); current = file
             }
-            return checkNotNull(reader).page(page, width, (choice.rotation + rotate) % 360, annotation)
+            return checkNotNull(reader).page(page, width, (choice.rotation + rotate) % 360, annotation, marks)
         }
         override fun close() { reader?.close(); reader = null }
     }
 
-    enum class Operation { COPY, SPLIT, IMAGES, SMALL_COPY, PHOTOS, TEXT }
+    enum class Operation { COPY, SPLIT, IMAGES, SMALL_COPY, PHOTOS, TEXT, REMOVE_PASSWORD }
+
+    @androidx.annotation.RequiresApi(35)
+    private fun removeKnownPassword(source: File, dest: File, password: String) {
+        require(password.isNotEmpty() && password.length <= 256)
+        val input = ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY)
+        val renderer = try {
+            PdfRenderer(input, android.graphics.pdf.LoadParams.Builder().setPassword(password).build())
+        } catch (e: Throwable) { input.close(); throw e }
+        val pages = renderer.use { pdf ->
+            val count = pdf.pageCount
+            require(count > 0)
+            val output = ParcelFileDescriptor.open(dest, ParcelFileDescriptor.MODE_CREATE or
+                ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE)
+            try { pdf.write(output, true) } finally { output.close() }
+            count
+        }
+        // Reject an output that still requires a password or lost its pages.
+        Reader(dest).use { require(it.count == pages) }
+    }
     data class Options(val operation: Operation, val order: String = "", val rotate: Int = 0,
                        val paper: Paper = A4, val quality: Int = 85, val annotation: String = "",
-                       val text: String = "")
+                       val text: String = "", val marks: List<PageMarks> = emptyList())
 
     /** Commit a private-to-work directory only once every output is complete. No overwrite. */
     suspend fun create(context: Context, sources: List<File>, uris: List<Uri>, outputRoot: File,
-                       options: Options): File {
+                       options: Options, knownPassword: String = ""): File {
         require(sources.size + uris.size <= MAX_PAGES)
         require(options.quality in 40..95 && options.rotate in listOf(0, 90, 180, 270))
         require(outputRoot.isDirectory && outputRoot.canWrite())
@@ -298,7 +363,14 @@ internal object PdfWork {
             val files = sources + copyInputs(context, uris, privateWork)
             require(files.all { it.isFile && it.length() in 1..MAX_INPUT_BYTES })
             require(files.sumOf { it.length() } <= MAX_TOTAL_INPUT_BYTES)
+            require(options.marks.map { it.page }.distinct().size == options.marks.size)
+            options.marks.forEach { require(it.page >= 0); validateStrokes(it.strokes) }
+            require(options.marks.sumOf { m -> m.strokes.sumOf { it.points.size } } <= MAX_POINTS)
             when (options.operation) {
+                Operation.REMOVE_PASSWORD -> {
+                    require(android.os.Build.VERSION.SDK_INT >= 35 && files.size == 1)
+                    removeKnownPassword(files.single(), File(temp, "unprotected.pdf"), knownPassword)
+                }
                 Operation.TEXT -> FileOutputStream(File(temp, "text.pdf")).use {
                     textPdf(it, options.text, options.paper)
                 }
@@ -317,7 +389,8 @@ internal object PdfWork {
                         val width = if (small) 850 else if (options.quality < 70) 1150 else 2000
                         suspend fun bitmap(i: Int): Bitmap {
                             coroutineContext.ensureActive()
-                            return p.render(selected[i], width, options.rotate, options.annotation)
+                            return p.render(selected[i], width, options.rotate, options.annotation,
+                                options.marks.firstOrNull { it.page == selected[i].index }?.strokes.orEmpty())
                         }
                         when (options.operation) {
                             Operation.SPLIT -> selected.indices.forEach { i ->

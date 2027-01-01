@@ -6,8 +6,12 @@ import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -64,6 +69,7 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
     var zoom by remember(s.path) { mutableFloatStateOf(1f) }
     var showTools by remember { mutableStateOf(false) }
     var goto by remember { mutableStateOf(false) }
+    var drawPage by remember(s.path) { mutableStateOf<Int?>(null) }
     val doc by produceState<Result<PdfWork.Reader>?>(null, s.path, openAttempt) {
         value = null
         var reader: PdfWork.Reader? = null
@@ -122,6 +128,7 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
                     TextButton({ move(current + 1) }, enabled = current + 1 < total) { Text(stringResource(R.string.next)) }
                     TextButton({ zoom = (zoom / 1.25f).coerceAtLeast(1f) }) { Text("−") }
                     TextButton({ zoom = (zoom * 1.25f).coerceAtMost(4f) }) { Text("+") }
+                    if (!s.secure && !LocalTv.current) Ic(Icons.Rounded.Edit, stringResource(R.string.pdf_draw), { drawPage = current })
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val width = maxWidth
@@ -145,10 +152,20 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
                         }
                         else -> page?.getOrNull()?.let { b ->
                             // Aspect-ratio always reflects rendered content; no infinite height constraint.
-                            val w = width * zoom
-                            val h = w * (b.height.toFloat() / b.width)
+                            val ratio = b.height.toFloat() / b.width
+                            val w = minOf(width * zoom, 3600.dp / ratio).coerceAtLeast(1.dp)
+                            val h = (w * ratio).coerceAtLeast(1.dp)
                             Box(Modifier.fillMaxSize().pointerInput(reader, current) {
-                                detectTransformGestures { _, _, z, _ -> zoom = (zoom * z).coerceIn(1f, 4f) }
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    do {
+                                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                        if (event.changes.count { it.pressed } > 1) {
+                                            zoom = (zoom * event.calculateZoom()).coerceIn(1f, 4f)
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                }
                             }.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
                                 contentAlignment = Alignment.TopCenter) {
                                 Image(b.asImageBitmap(), stringResource(R.string.page_n, current + 1),
@@ -161,6 +178,7 @@ fun PdfScreen(vm: Vm, s: Screen.Pdf) {
         }
     }
     if (showTools && !s.secure) PdfToolsDialog(file) { showTools = false }
+    if (!s.secure) drawPage?.let { PdfAnnotationDialog(file, it) { drawPage = null } }
     if (goto && total > 0) {
         var number by remember { mutableStateOf((current + 1).toString()) }
         val target = number.toIntOrNull()?.takeIf { it in 1..total }
@@ -179,6 +197,7 @@ private fun opName(op: PdfWork.Operation): Int = when (op) {
     PdfWork.Operation.SMALL_COPY -> R.string.pdf_small_copy
     PdfWork.Operation.PHOTOS -> R.string.pdf_from_images
     PdfWork.Operation.TEXT -> R.string.pdf_from_text
+    PdfWork.Operation.REMOVE_PASSWORD -> R.string.pdf_remove_password
 }
 
 @Composable
@@ -191,6 +210,7 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
     var order by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var inputText by remember { mutableStateOf("") }
+    var knownPassword by remember { mutableStateOf("") }
     var rotate by remember { mutableIntStateOf(0) }
     var quality by remember { mutableFloatStateOf(85f) }
     var letter by remember { mutableStateOf(false) }
@@ -203,8 +223,14 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
     val cameraFiles = remember { mutableListOf<File>() }
     val photoMode = op == PdfWork.Operation.PHOTOS
     val textMode = op == PdfWork.Operation.TEXT
+    val removeMode = op == PdfWork.Operation.REMOVE_PASSWORD
     val pdfMode = !photoMode && !textMode
-    val selected = when { photoMode -> photos; pdfMode -> documents; else -> emptyList() }
+    val selected = when {
+        removeMode -> if (initial == null) documents.take(1) else emptyList()
+        photoMode -> photos
+        pdfMode -> documents
+        else -> emptyList()
+    }
 
     val choosePdfs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         documents = (documents + it).distinct().take(PdfWork.MAX_PAGES - if (initial != null) 1 else 0)
@@ -246,6 +272,8 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
             quality.toInt(), note, inputText)
         val sources = if (pdfMode && initial != null) listOf(initial) else emptyList()
         val uris = selected.toList()
+        val password = if (removeMode) knownPassword else ""
+        knownPassword = ""
         busy = true; failed = false; outcome = null
         job = scope.launch {
             try {
@@ -253,7 +281,7 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                     @Suppress("DEPRECATION")
                     val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
                     if (!folder.exists()) folder.mkdirs()
-                    PdfWork.create(context.applicationContext, sources, uris, folder, options)
+                    PdfWork.create(context.applicationContext, sources, uris, folder, options, password)
                 }
                 outcome = result
             } catch (e: CancellationException) { throw e }
@@ -267,15 +295,15 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                 Text(stringResource(R.string.pdf_tools), style = MaterialTheme.typography.titleLarge)
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(stringResource(R.string.pdf_tools_description), color = ak.dim)
-                    PdfWork.Operation.entries.forEach { mode ->
+                    PdfWork.Operation.entries.filter { it != PdfWork.Operation.REMOVE_PASSWORD || android.os.Build.VERSION.SDK_INT >= 35 }.forEach { mode ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected = mode == op, enabled = !busy, onClick = { op = mode; outcome = null; failed = false })
                             TextButton({ op = mode; outcome = null; failed = false }, enabled = !busy) { Text(stringResource(opName(mode))) }
                         }
                     }
-                    if (pdfMode) Text(stringResource(R.string.pdf_raster_warning), color = ak.dim)
+                    if (pdfMode && !removeMode) Text(stringResource(R.string.pdf_raster_warning), color = ak.dim)
                     if (pdfMode && initial != null) Text(stringResource(R.string.pdf_first_file, initial.name))
-                    if (!textMode) {
+                    if (!textMode && !(removeMode && initial != null)) {
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             TextButton({ if (photoMode) choosePhotos.launch(arrayOf("image/*")) else choosePdfs.launch(arrayOf("application/pdf")) }, enabled = !busy) {
                                 Text(stringResource(if (photoMode) R.string.pdf_select_images else R.string.pdf_select_pdfs))
@@ -298,7 +326,14 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                             }
                         }
                     }
-                    if (pdfMode) {
+                    if (removeMode) {
+                        Text(stringResource(R.string.pdf_password_warning), color = ak.dim)
+                        OutlinedTextField(knownPassword, { knownPassword = it.take(256) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.pdf_known_password)) }, singleLine = true,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                    }
+                    if (pdfMode && !removeMode) {
                         OutlinedTextField(order, { order = it.take(3000) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.pdf_page_order)) }, placeholder = { Text("3,1,2:90,4-6") }, singleLine = true)
                         Text(stringResource(R.string.pdf_page_order_hint), color = ak.dim)
@@ -321,7 +356,7 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                     }
                     if (textMode) OutlinedTextField(inputText, { inputText = it.take(PdfWork.MAX_TEXT) }, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
                         label = { Text(stringResource(R.string.pdf_text)) }, minLines = 4)
-                    if (!textMode) {
+                    if (!textMode && !removeMode) {
                         Text(stringResource(R.string.pdf_quality, quality.toInt()))
                         Slider(quality, { quality = it }, valueRange = 40f..95f, enabled = !busy)
                     }
@@ -334,8 +369,141 @@ fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) {
                     Button(::start, enabled = !busy && when {
                         textMode -> inputText.isNotBlank()
                         photoMode -> photos.isNotEmpty()
+                        removeMode -> knownPassword.isNotEmpty() && (initial != null || selected.isNotEmpty())
                         else -> initial != null || documents.isNotEmpty()
                     }) { Text(stringResource(R.string.pdf_save_copy)) }
+                }
+            }
+        }
+    }
+}
+
+
+private fun markName(kind: PdfWork.MarkKind): Int = when (kind) {
+    PdfWork.MarkKind.PEN -> R.string.pdf_pen
+    PdfWork.MarkKind.HIGHLIGHT -> R.string.pdf_marker
+    PdfWork.MarkKind.SIGNATURE -> R.string.pdf_visual_signature
+}
+
+/** Visual freehand marks on the selected PDF page. Never edits the original or claims a digital signature. */
+@Composable
+private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val preview by produceState<Result<Bitmap>?>(null, source, page) {
+        value = withContext(Dispatchers.IO) {
+            try { Result.success(PdfWork.Reader(source).use { it.page(page, 1100) }) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Result.failure(e) }
+        }
+    }
+    var kind by remember { mutableStateOf(PdfWork.MarkKind.PEN) }
+    var strokes by remember { mutableStateOf(emptyList<PdfWork.Stroke>()) }
+    var active by remember { mutableStateOf(emptyList<PdfWork.MarkPoint>()) }
+    var onlyPage by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf<File?>(null) }
+
+    Dialog(onDismissRequest = { if (!busy) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = !busy, dismissOnClickOutside = false)) {
+        Surface(Modifier.fillMaxWidth(.97f).fillMaxHeight(.96f), color = ak.bg, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(12.dp)) {
+                Text(stringResource(R.string.pdf_draw), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.pdf_draw_warning), color = ak.dim)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    PdfWork.MarkKind.entries.forEach { m ->
+                        TextButton({ kind = m }, enabled = !busy) {
+                            Text(if (m == kind) "✓ " + stringResource(markName(m)) else stringResource(markName(m)))
+                        }
+                    }
+                    TextButton({ strokes = strokes.dropLast(1); saved = null }, enabled = !busy && strokes.isNotEmpty()) { Text(stringResource(R.string.pdf_undo_mark)) }
+                    TextButton({ strokes = emptyList(); saved = null }, enabled = !busy && strokes.isNotEmpty()) { Text(stringResource(R.string.pdf_clear_marks)) }
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    when {
+                        preview == null -> CircularProgressIndicator()
+                        preview?.isFailure == true -> Text(stringResource(R.string.pdf_page_failed))
+                        else -> preview?.getOrNull()?.let { b ->
+                            val aspect = b.width.toFloat() / b.height
+                            val width = minOf(maxWidth, maxHeight * aspect)
+                            val height = width / aspect
+                            Box(Modifier.width(width).height(height).background(Color.White)) {
+                                Image(b.asImageBitmap(), stringResource(R.string.page_n, page + 1), Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                                Canvas(Modifier.fillMaxSize().pointerInput(kind, busy) {
+                                    if (!busy) detectDragGestures(
+                                        onDragStart = { p ->
+                                            active = if (strokes.size < PdfWork.MAX_STROKES && strokes.sumOf { it.points.size } < PdfWork.MAX_POINTS)
+                                                listOf(PdfWork.MarkPoint((p.x / size.width).coerceIn(0f, 1f), (p.y / size.height).coerceIn(0f, 1f))) else emptyList()
+                                        },
+                                        onDragCancel = { active = emptyList() },
+                                        onDragEnd = {
+                                            if (active.isNotEmpty()) {
+                                                val next = strokes + PdfWork.Stroke(kind, active)
+                                                if (runCatching { PdfWork.validateStrokes(next) }.isSuccess) strokes = next
+                                                active = emptyList(); saved = null
+                                            }
+                                        }
+                                    ) { change, _ ->
+                                        if (active.isNotEmpty() && active.size < 1000 && strokes.sumOf { it.points.size } + active.size < PdfWork.MAX_POINTS) {
+                                            active = active + PdfWork.MarkPoint((change.position.x / size.width).coerceIn(0f, 1f),
+                                                (change.position.y / size.height).coerceIn(0f, 1f))
+                                        }
+                                        change.consume()
+                                    }
+                                }) {
+                                    val previewStrokes = strokes + if (active.isNotEmpty()) listOf(PdfWork.Stroke(kind, active)) else emptyList()
+                                    for (s in previewStrokes) {
+                                        val color = when (s.kind) {
+                                            PdfWork.MarkKind.PEN -> Color(0xFF141E28)
+                                            PdfWork.MarkKind.HIGHLIGHT -> Color(0x77FFDF00)
+                                            PdfWork.MarkKind.SIGNATURE -> Color(0xFF0A3A96)
+                                        }
+                                        val lineWidth = (size.width * if (s.kind == PdfWork.MarkKind.HIGHLIGHT) .022f else .005f).coerceAtLeast(1f)
+                                        if (s.points.isNotEmpty()) {
+                                            val path = androidx.compose.ui.graphics.Path().apply {
+                                                moveTo(s.points[0].x * size.width, s.points[0].y * size.height)
+                                                s.points.drop(1).forEach { lineTo(it.x * size.width, it.y * size.height) }
+                                            }
+                                            if (s.points.size == 1) {
+                                                val p = s.points[0]
+                                                drawCircle(color, lineWidth / 2, androidx.compose.ui.geometry.Offset(p.x * size.width, p.y * size.height))
+                                            } else drawPath(path, color, style = androidx.compose.ui.graphics.drawscope.Stroke(lineWidth,
+                                                cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (failed) Text(stringResource(R.string.pdf_tool_failed), color = MaterialTheme.colorScheme.error)
+                saved?.let { Text(stringResource(R.string.pdf_saved, it.name), color = ak.text) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(onlyPage, { onlyPage = it }, enabled = !busy)
+                    Text(stringResource(R.string.pdf_only_annotated_page))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton({ if (busy) job?.cancel() else onClose() }) { Text(stringResource(if (busy) R.string.cancel else R.string.pdf_close)) }
+                    Button({
+                        if (busy || strokes.isEmpty()) return@Button
+                        val options = PdfWork.Options(PdfWork.Operation.COPY, order = if (onlyPage) (page + 1).toString() else "",
+                            marks = listOf(PdfWork.PageMarks(page, strokes)))
+                        busy = true; failed = false; saved = null
+                        job = scope.launch {
+                            try {
+                                saved = withContext(Dispatchers.IO) {
+                                    @Suppress("DEPRECATION")
+                                    val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                                    if (!folder.exists()) folder.mkdirs()
+                                    PdfWork.create(context.applicationContext, listOf(source), emptyList(), folder, options)
+                                }
+                            } catch (e: CancellationException) { throw e }
+                            catch (e: Exception) { failed = true }
+                            finally { busy = false; job = null }
+                        }
+                    }, enabled = !busy && strokes.isNotEmpty() && preview?.isSuccess == true) { Text(stringResource(R.string.pdf_save_copy)) }
                 }
             }
         }
