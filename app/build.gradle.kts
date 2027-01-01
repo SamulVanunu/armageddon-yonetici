@@ -56,8 +56,17 @@ android {
     bundle { language { enableSplit = false } }
     buildFeatures { compose = true; buildConfig = true; aidl = true }
     packaging { resources { excludes += listOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES", "META-INF/versions/**", "META-INF/BC*", "META-INF/*.md", "org/bouncycastle/pqc/**", "org/bouncycastle/x509/**") } }
-    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); (findProperty("robolectricDir") as String?)?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "2g"; it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); (findProperty("robolectricDir") as String?)?.let { d -> it.systemProperty("robolectric.offline", "true"); it.systemProperty("robolectric.dependency.dir", d) } } } }
     lint { abortOnError = true; disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi") }
+}
+
+// Robolectric runs on OpenJDK, not Android. Keep the Android JNI provider in the APK,
+// and let the JVM tests use Robolectric's desktop Conscrypt provider.
+configurations.matching {
+    it.name.endsWith("UnitTestRuntimeClasspath", ignoreCase = true) ||
+        it.name.endsWith("UnitTestCompileClasspath", ignoreCase = true)
+}.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
 }
 
 dependencies {
@@ -97,6 +106,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.robolectric:robolectric:4.16")
+    testRuntimeOnly("org.conscrypt:conscrypt-openjdk-uber:2.5.2")
     testImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
