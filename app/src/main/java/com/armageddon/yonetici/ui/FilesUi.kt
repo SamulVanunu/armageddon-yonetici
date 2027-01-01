@@ -224,10 +224,6 @@ fun BrowserScreen(vm: Vm) {
         val crumb = listOf(vol?.let { volumeName(it) } ?: root) + path.removePrefix(root).split('/').filter { it.isNotEmpty() }
         Column(Modifier.fillMaxSize()) {
             if (offerAccess) TextBtn(stringResource(R.string.restricted_access), { showAccess = true })
-            if (!vm.selecting && !restricted && vm.clip == null && vm.placeJob == null && vm.extractJob == null) Row {
-                TextBtn(stringResource(R.string.ft_dual_pane), { vm.open(Screen.DualPane(path)) })
-                TextBtn(stringResource(R.string.ft_operation_history), { vm.open(Screen.OperationHistory) })
-            }
             TvFiles(vm, path, if (path == root) crumb[0] else File(path).name, if (path == root) null else crumb.joinToString("  ›  "), items != null, items?.second, stringResource(if (items != null && items.second == null) R.string.cannot_open_folder else R.string.empty_folder), path)
         }
         return
