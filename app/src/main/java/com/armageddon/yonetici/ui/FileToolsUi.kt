@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,7 +44,7 @@ private data class RenameInput(val numbering: Boolean, val prefix: String, val s
 private data class RenameSnapshot(val input: RenameInput, val rows: List<RenamePreview>)
 
 @Composable
-fun BatchRenameDialog(vm: Vm, selected: List<FileItem>, close: () -> Unit) {
+fun BatchRenameScreen(vm: Vm, selected: List<FileItem>, close: () -> Unit) {
     val files = remember(selected) { selected.map { it.file }.distinctBy { it.path }.sortedWith(compareBy<File> { it.name.lowercase(Locale.ROOT) }.thenBy { it.path }) }
     var numbering by rememberSaveable { mutableStateOf(true) }
     var prefix by rememberSaveable { mutableStateOf("File-") }
@@ -61,56 +63,61 @@ fun BatchRenameDialog(vm: Vm, selected: List<FileItem>, close: () -> Unit) {
     val rows = snapshot?.takeIf { it.input == input }?.rows
     val canApply = rows != null && rows.all { it.problem == null } && rows.any { it.source.name != it.destination?.name }
     val previewHelp = stringResource(R.string.ft_batch_rename_help)
-    Box2(stringResource(R.string.ft_batch_rename), close, {
-        MainBtn(stringResource(R.string.save), {
-            val plan = rows ?: return@MainBtn
-            vm.clearSelection(); close()
-            vm.ops.run(R.string.op_renaming, { result: BatchRenameResult ->
-                result.moved.forEach { (old, new) -> vm.prefs.moved(old.path, new.path) }
-                Msg(vm.app.loc.getString(
-                    when { result.cancelled -> R.string.ft_batch_cancelled; result.failed -> R.string.ft_batch_failed; else -> R.string.ft_batch_completed },
-                    result.moved.size))
-            }, history = HistoryKind.RENAME, historyStatus = { result ->
-                when {
-                    result.cancelled -> HistoryStatus.CANCELLED
-                    result.failed -> HistoryStatus.FAILED
-                    else -> HistoryStatus.COMPLETED
+    Column(Modifier.fillMaxSize()) {
+        TopBar(stringResource(R.string.ft_batch_rename), close)
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text(previewHelp, fontSize = 14.sp)
+            if (files.size !in 2..200) {
+                Text(stringResource(R.string.ft_batch_limit), color = Danger, modifier = Modifier.padding(top = 12.dp))
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(numbering, { numbering = true }); Text(stringResource(R.string.ft_batch_number))
+                    RadioButton(!numbering, { numbering = false }); Text(stringResource(R.string.ft_batch_replace))
                 }
-            }) { p -> BatchRename.apply(plan, p) }
-        }, enabled = canApply)
-    }, keep = true) {
-        Text(previewHelp, fontSize = 14.sp)
-        if (files.size !in 2..200) {
-            Text(stringResource(R.string.ft_batch_limit), color = Danger, modifier = Modifier.padding(top = 12.dp))
-            return@Box2
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(numbering, { numbering = true }); Text(stringResource(R.string.ft_batch_number))
-            RadioButton(!numbering, { numbering = false }); Text(stringResource(R.string.ft_batch_replace))
-        }
-        if (numbering) {
-            OutlinedTextField(prefix, { prefix = it }, label = { Text(stringResource(R.string.ft_batch_prefix)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(start, { start = it }, label = { Text(stringResource(R.string.ft_batch_first)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
-                OutlinedTextField(digits, { digits = it }, label = { Text(stringResource(R.string.ft_batch_digits)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                if (numbering) {
+                    OutlinedTextField(prefix, { prefix = it }, label = { Text(stringResource(R.string.ft_batch_prefix)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(start, { start = it }, label = { Text(stringResource(R.string.ft_batch_first)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                        OutlinedTextField(digits, { digits = it }, label = { Text(stringResource(R.string.ft_batch_digits)) }, singleLine = true, modifier = Modifier.weight(1f), keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                    }
+                } else {
+                    OutlinedTextField(find, { find = it }, label = { Text(stringResource(R.string.ft_batch_find)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(replacement, { replacement = it }, label = { Text(stringResource(R.string.ft_batch_replace_with)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+                Text(stringResource(R.string.ft_batch_preview), color = ak.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                if (rows == null && valid) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                rows?.forEach { row ->
+                    Text(row.source.name, color = ak.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    Text(row.destination?.name ?: "—", color = if (row.problem == null) ak.text else Danger, fontSize = 15.sp)
+                    row.problem?.let {
+                        Text(stringResource(when (it) {
+                            RenameProblem.INVALID -> R.string.bad_name
+                            RenameProblem.CONFLICT -> R.string.ft_batch_conflict
+                            RenameProblem.UNAVAILABLE -> R.string.ft_batch_unavailable
+                            RenameProblem.MIXED_FOLDER -> R.string.ft_batch_same_folder
+                        }), color = Danger, fontSize = 13.sp)
+                    }
+                }
             }
-        } else {
-            OutlinedTextField(find, { find = it }, label = { Text(stringResource(R.string.ft_batch_find)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(replacement, { replacement = it }, label = { Text(stringResource(R.string.ft_batch_replace_with)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
-        Text(stringResource(R.string.ft_batch_preview), color = ak.text, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-        if (rows == null && valid) CircularProgressIndicator(modifier = Modifier.size(24.dp))
-        rows?.forEach { row ->
-            Text(row.source.name, color = ak.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-            Text(row.destination?.name ?: "—", color = if (row.problem == null) ak.text else Danger, fontSize = 15.sp)
-            row.problem?.let {
-                Text(stringResource(when (it) {
-                    RenameProblem.INVALID -> R.string.bad_name
-                    RenameProblem.CONFLICT -> R.string.ft_batch_conflict
-                    RenameProblem.UNAVAILABLE -> R.string.ft_batch_unavailable
-                    RenameProblem.MIXED_FOLDER -> R.string.ft_batch_same_folder
-                }), color = Danger, fontSize = 13.sp)
-            }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+            TextBtn(stringResource(R.string.cancel), close)
+            MainBtn(stringResource(R.string.save), {
+                val plan = rows ?: return@MainBtn
+                vm.clearSelection(); close()
+                vm.ops.run(R.string.op_renaming, { result: BatchRenameResult ->
+                    result.moved.forEach { (old, new) -> vm.prefs.moved(old.path, new.path) }
+                    Msg(vm.app.loc.getString(
+                        when { result.cancelled -> R.string.ft_batch_cancelled; result.failed -> R.string.ft_batch_failed; else -> R.string.ft_batch_completed },
+                        result.moved.size))
+                }, history = HistoryKind.RENAME, historyStatus = { result ->
+                    when {
+                        result.cancelled -> HistoryStatus.CANCELLED
+                        result.failed -> HistoryStatus.FAILED
+                        else -> HistoryStatus.COMPLETED
+                    }
+                }) { p -> BatchRename.apply(plan, p) }
+            }, enabled = canApply)
         }
     }
 }

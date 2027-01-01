@@ -337,7 +337,20 @@ class ScreensTest {
 
     @Test fun aboutThanks() { show { AboutScreen(vm) }; shot("77_tesekkur"); rule.onNodeWithText("Uygulama desteği").assertExists(); rule.onNodeWithText("Umut Avcılar (@umutavcilar)").assertExists(); rule.onNodeWithText("Yeni özelliklere ve fikirleriyle geliştirmeye katkıda bulunduğu için teşekkür ederiz.").assertExists() }
     /** Sürüm notu uygulamadaki güncelleme penceresinde iki dilde de okunabilmeli. */
-    @Test fun notesOfThisVersion() { val f = File("../surumler/${BuildConfig.VERSION_NAME}.md"); if (!f.exists()) return; val r = com.armageddon.yonetici.data.Release("x", "", 0, "", f.readText()); assertTrue(r.notes(true).size >= 4); assertEquals(r.notes(true).size, r.notes(false).size); assertTrue(r.notes(true).any { "APK kurulum ekranı" in it }); assertTrue(r.notes(false).any { "incoming APK" in it }) }
+    @Test fun notesOfThisVersion() {
+        val version = BuildConfig.VERSION_NAME.substringBefore('-')
+        val f = File("../surumler/$version.md")
+        assertTrue("Release notes exist for $version", f.isFile)
+        val r = com.armageddon.yonetici.data.Release("x", "", 0, "", f.readText())
+        assertTrue(r.notes(true).size >= 4)
+        assertEquals(r.notes(true).size, r.notes(false).size)
+        if (version == "1.3.3") {
+            assertTrue(r.notes(true).any { "PDF görüntüleyici" in it })
+            assertTrue(r.notes(false).any { "PDF viewer" in it })
+            assertTrue(r.notes(true).any { "Silme onayı" in it })
+            assertTrue(r.notes(false).any { "Delete confirmation" in it })
+        }
+    }
 
     // --- Tarayıcıdan al ---
     private val dropJob get() = com.armageddon.yonetici.ops.Job(9, true, "iPhone", 2, 640_000_000, com.armageddon.yonetici.ops.Step.RUNNING, "IMG_0412.MOV", 1, 320_000_000, 24_500_000)
@@ -543,29 +556,32 @@ class ScreensTest {
     /** Uygulamayı yalnız kumanda tuşlarıyla kullanır: klasöre gir, dosyayı sil, geri dön. */
     @Test @Config(qualifiers = TVQ) fun tvRemoteOnly() {
         val K = androidx.compose.ui.input.key.Key.Companion
-        vm.onStart(); until { vm.volumes.isNotEmpty() }
+        fun expect(stage: String, condition: () -> Boolean) {
+            try { until(f = condition) } catch (e: Exception) { throw AssertionError("TV stage: $stage", e) }
+        }
+        vm.onStart(); expect("load volumes") { vm.volumes.isNotEmpty() }
         tv { Root(vm, {}, {}) }
-        until { focused("Dahili Hafıza") }
+        expect("home storage focus") { focused("Dahili Hafıza") }
         key(K.DirectionLeft); assertTrue(focused("Ana Sayfa"))
         key(K.DirectionDown); key(K.DirectionCenter)
-        until { focused("Android") }
+        expect("initial directory focus") { focused("Android") }
         repeat(12) { if (!focused("Download")) key(K.DirectionDown) }
         assertTrue(focused("Download")); shot("31_tv_klasor")
         key(K.DirectionCenter)
-        until { vm.tabs[0].path.endsWith("/Download") && vm.lastFocus[vm.tabs[0].path] != null }
+        expect("Downloads opened") { vm.tabs[0].path.endsWith("/Download") && vm.lastFocus[vm.tabs[0].path] != null }
         repeat(12) { if (!focused("notlar.txt")) key(K.DirectionDown) }
         assertTrue(focused("notlar.txt")); shot("32_tv_dosya")
         key(K.DirectionRight); assertTrue(focused("Kopyala"))
         repeat(3) { key(K.DirectionDown) }; assertTrue(focused("Sil"))
         key(K.DirectionCenter)
-        until { vm.dialog is Dialog.Delete && focused("İptal") }
+        expect("delete confirmation on Cancel") { vm.dialog is Dialog.Delete && focused("İptal") }
         assertTrue(File(root, "Download/notlar.txt").exists())
         key(K.DirectionRight)
         assertTrue(focused("Sil"))
         key(K.DirectionCenter)
-        until { !File(root, "Download/notlar.txt").exists() && vm.ops.state.value == null }
+        expect("explicit confirmed trash") { !File(root, "Download/notlar.txt").exists() && vm.ops.state.value == null }
         rule.runOnIdle { vm.back() }
-        until { focused("Download") }
+        expect("folder focus restored") { focused("Download") }
         rule.runOnIdle { vm.tvGo(Tab.SETTINGS) }; rule.waitForIdle(); shot("33_tv_ayarlar")
         rule.runOnIdle { vm.tvGo(Tab.HOME, Screen.Analysis) }; rule.waitForIdle(); shot("34_tv_analiz")
         rule.runOnIdle { vm.tvGo(Tab.HOME, Screen.Network) }; rule.waitForIdle(); shot("35_tv_ag")
