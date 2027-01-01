@@ -429,7 +429,8 @@ internal object PdfWork {
         val availableHeight = paper.height - 2 * margin
         val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(true).build()
-        PdfDocument().use { document ->
+        val document = PdfDocument()
+        try {
             var line = 0
             var pageNumber = 0
             while (line < layout.lineCount) {
@@ -440,15 +441,16 @@ internal object PdfWork {
                 while (end < layout.lineCount && layout.getLineBottom(end) - top <= availableHeight) end++
                 val bottom = layout.getLineBottom(end - 1)
                 val p = document.startPage(PdfDocument.PageInfo.Builder(paper.width, paper.height, pageNumber).create())
-                p.canvas.save()
-                p.canvas.clipRect(margin, margin, margin + width, margin + min(availableHeight, bottom - top))
-                p.canvas.translate(margin.toFloat(), (margin - top).toFloat())
-                layout.draw(p.canvas)
-                p.canvas.restore()
-                document.finishPage(p)
+                try {
+                    p.canvas.save()
+                    p.canvas.clipRect(margin, margin, margin + width, margin + min(availableHeight, bottom - top))
+                    p.canvas.translate(margin.toFloat(), (margin - top).toFloat())
+                    layout.draw(p.canvas)
+                    p.canvas.restore()
+                } finally { document.finishPage(p) }
                 line = end
             }
             document.writeTo(out)
-        }
+        } finally { document.close() }
     }
 }
