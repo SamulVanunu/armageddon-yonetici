@@ -1,14 +1,25 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shizuku_access">Gelişmiş erişim (Shizuku)</string>
-    <string name="shizuku_ready">Shizuku isteğe bağlıdır. Gelişmiş erişim için bağlantı kurabilirsin.</string>
+    <string name="shizuku_ready">Shizuku hazır</string>
     <string name="shizuku_explanation">Shizuku uygulamasını başlat ve erişime izin ver. Paylaşılan Android/data ve Android/obb klasörlerini gez, seçtiğin dosyayı belirlediğin konuma kopyala. Bu önizleme kaynak dosyaları değiştirmez.</string>
     <string name="shizuku_connect">Shizuku bağlantısı kur</string>
     <string name="shizuku_connected">Bağlandı • okuma ve kopyalama</string>
     <string name="shizuku_connecting">Bağlanıyor…</string>
-    <string name="shizuku_stopped">Shizuku 13 veya üzeri çalışıyor olmalı. Başlatıp yeniden bağlan.</string>
+    <string name="shizuku_stopped">Shizuku çalışmıyor</string>
     <string name="shizuku_denied">İzin verilmedi. Shizuku içinden izni değiştirebilirsin.</string>
     <string name="shizuku_error">Erişim sağlanamadı veya klasör önizleme için çok büyük. Yeniden bağlan veya başka klasör dene.</string>
     <string name="shizuku_copied">Dosya kopyalandı.</string>
     <string name="shizuku_copy_error">Kopyalama başarısız; hedefte eksik dosya kalmış olabilir.</string>
+    <string name="shizuku_missing">Shizuku yüklü değil</string>
+    <string name="shizuku_old">Shizuku 13 veya daha yeni sürüme güncellenmeli</string>
+    <string name="shizuku_needs_permission">Erişim izni istenebilir</string>
+    <string name="shizuku_setup_hint">Shizuku hizmetini nasıl başlatacağını seç.</string>
+    <string name="shizuku_download">Shizuku indir</string>
+    <string name="shizuku_open">Shizuku aç</string>
+    <string name="shizuku_wireless_settings">Kablosuz hata ayıklama ayarları</string>
+    <string name="shizuku_wireless_hint">Android 11+: Geliştirici seçeneklerinde kablosuz hata ayıklamayı aç, Shizuku ile eşleştir ve başlat. Shizuku ve onayın gerekir.</string>
+    <string name="shizuku_settings_unavailable">Ayarlar açılamadı</string>
+    <string name="shizuku_connection_failed">Bağlantı hazır değil. Shizuku başlatıp tekrar dene.</string>
+    <string name="shizuku_folder_unavailable">Bu klasör listelenemedi. Başka klasör dene.</string>
 </resources>

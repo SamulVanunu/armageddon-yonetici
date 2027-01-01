@@ -1,7 +1,7 @@
 name: Private test APK
 on:
   push:
-    branches: ['preview/1.3.2-shizuku']
+    branches: ['preview/1.3.2-wireless']
 permissions:
   contents: read
 jobs:
@@ -16,14 +16,14 @@ jobs:
         run: |
           set -eu
           mkdir -p delivery
-          cp app/build/outputs/apk/debug/app-debug.apk delivery/Armageddon-Yonetici-1.3.2-TEST3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk delivery/Armageddon-Yonetici-1.3.2-TEST4.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
           "${BT}aapt" dump badging delivery/*.apk > delivery/badging.txt
-          grep -F "name='com.armageddon.yonetici.shizukupreview'" delivery/badging.txt
+          grep -F "name='com.armageddon.yonetici.wirelesspreview'" delivery/badging.txt
           grep -F "versionCode='9'" delivery/badging.txt
-          grep -F "versionName='1.3.2-shizuku-preview'" delivery/badging.txt
+          grep -F "versionName='1.3.2-wireless-preview'" delivery/badging.txt
           grep -F "sdkVersion:'24'" delivery/badging.txt
           "${BT}apksigner" verify --print-certs delivery/*.apk > delivery/signature.txt
           (cd delivery && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
-        with: {name: yonetici-1.3.2-shizuku-preview, path: delivery, retention-days: 7}
+        with: {name: yonetici-1.3.2-wireless-preview, path: delivery, retention-days: 7}

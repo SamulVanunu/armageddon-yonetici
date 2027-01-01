@@ -30,9 +30,13 @@ import kotlinx.coroutines.withContext
 /** Never translate a document grant into a raw file path. Only read through the provider. */
 @Composable
 internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: () -> Unit) {
-    var advanced by remember { mutableStateOf(false) }
-    if (advanced) {
-        ShizukuFolder(relative) { advanced = false }
+    var advanced by remember { mutableStateOf("") }
+    if (advanced == "shizuku") {
+        ShizukuFolder(relative, onWireless = { advanced = "wireless" }) { advanced = "" }
+        return
+    }
+    if (advanced == "wireless") {
+        WirelessFolder(relative) { advanced = "" }
         return
     }
     val context = LocalContext.current
@@ -123,8 +127,13 @@ internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: 
                         })
                     }
                     if (volumeId == "primary") item {
-                        OutlinedButton(onClick = { advanced = true }, modifier = Modifier.tvRing()) {
+                        OutlinedButton(onClick = { advanced = "shizuku" }, modifier = Modifier.tvRing()) {
                             Text(stringResource(R.string.shizuku_access))
+                        }
+                    }
+                    if (volumeId == "primary" && Build.VERSION.SDK_INT >= 30) item {
+                        OutlinedButton(onClick = { advanced = "wireless" }, modifier = Modifier.tvRing()) {
+                            Text(stringResource(R.string.wireless_access))
                         }
                     }
                     if (showObbInstallerOption(relative, Build.VERSION.SDK_INT, installerGranted)) {

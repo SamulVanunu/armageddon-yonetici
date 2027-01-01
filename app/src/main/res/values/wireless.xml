@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wireless_access">Wireless access (without Shizuku)</string>
+    <string name="wireless_title">Local wireless access</string>
+    <string name="wireless_ready">Ready to pair</string>
+    <string name="wireless_steps">Enable Wireless debugging in Developer options. Keep the system pairing code screen open using split screen or a floating window. Enter the port and six-digit code. Only this phone is supported.</string>
+    <string name="wireless_pair_port">Pairing port</string>
+    <string name="wireless_pair_code">Six-digit pairing code</string>
+    <string name="wireless_pair">Pair this phone</string>
+    <string name="wireless_pairing">Pairing…</string>
+    <string name="wireless_paired">Paired. Enter the connection port.</string>
+    <string name="wireless_pair_failed">Pairing failed. Open a fresh system pairing code and try again.</string>
+    <string name="wireless_connect_hint">Use the port shown next to IP address in the main Wireless debugging screen, not the pairing port.</string>
+    <string name="wireless_connect_port">Connection port</string>
+    <string name="wireless_connect">Connect</string>
+    <string name="wireless_connecting">Connecting…</string>
+    <string name="wireless_connected">Connected • read and copy</string>
+    <string name="wireless_connect_failed">Could not connect. Check the connection port and Wireless debugging.</string>
+    <string name="wireless_read_only">Browse shared Android/data and Android/obb. Tap a file to copy it. Source files are not changed.</string>
+    <string name="wireless_disconnect">Disconnect</string>
+    <string name="wireless_forget">After use, disconnect and forget Armageddon Local Preview in Wireless debugging. A new session requires pairing again.</string>
+    <string name="wireless_copying">Copying…</string>
+</resources>

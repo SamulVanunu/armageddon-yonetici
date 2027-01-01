@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wireless_access">Kablosuz erişim (Shizuku olmadan)</string>
+    <string name="wireless_title">Yerel kablosuz erişim</string>
+    <string name="wireless_ready">Eşleştirmeye hazır</string>
+    <string name="wireless_steps">Geliştirici seçeneklerinden kablosuz hata ayıklamayı aç. Bölünmüş ekran veya kayan pencere kullanarak sistemdeki eşleştirme kodu ekranını açık tut. Bağlantı noktası ve 6 haneli kodu gir. Yalnızca bu telefon desteklenir.</string>
+    <string name="wireless_pair_port">Eşleştirme portu</string>
+    <string name="wireless_pair_code">6 haneli eşleştirme kodu</string>
+    <string name="wireless_pair">Bu telefonu eşleştir</string>
+    <string name="wireless_pairing">Eşleştiriliyor…</string>
+    <string name="wireless_paired">Eşleştirildi. Bağlantı portunu gir.</string>
+    <string name="wireless_pair_failed">Eşleştirme başarısız. Sistemden yeni bir kod alıp yeniden dene.</string>
+    <string name="wireless_connect_hint">Kablosuz hata ayıklama ana ekranında IP adresinin yanında görünen portu kullan; eşleştirme portunu değil.</string>
+    <string name="wireless_connect_port">Bağlantı portu</string>
+    <string name="wireless_connect">Bağlan</string>
+    <string name="wireless_connecting">Bağlanıyor…</string>
+    <string name="wireless_connected">Bağlandı • okuma ve kopyalama</string>
+    <string name="wireless_connect_failed">Bağlanılamadı. Bağlantı portunu ve kablosuz hata ayıklamayı kontrol et.</string>
+    <string name="wireless_read_only">Paylaşılan Android/data ve Android/obb klasörlerini gez. Dosyaya dokununca kopyalayabilirsin. Kaynak dosyalar değiştirilmez.</string>
+    <string name="wireless_disconnect">Bağlantıyı kes</string>
+    <string name="wireless_forget">Kullanım sonrası bağlantıyı kes ve kablosuz hata ayıklama ayarında Armageddon Local Preview eşleştirmesini unut. Yeni oturumda tekrar eşleştirmen gerekir.</string>
+    <string name="wireless_copying">Kopyalanıyor…</string>
+</resources>

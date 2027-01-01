@@ -17,11 +17,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.armageddon.yonetici.shizukupreview"
+        applicationId = "com.armageddon.yonetici.wirelesspreview"
         minSdk = 24
         targetSdk = 36
         versionCode = 9
-        versionName = "1.3.2-shizuku-preview"
+        versionName = "1.3.2-wireless-preview"
         // Bulut geçici olarak kapalı. Ortamda tanımlı olsa bile APK içine kimlik ekleme.
         listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"\"") }
         buildConfigField("boolean", "GOOGLE_DRIVE", "false")
@@ -61,6 +61,12 @@ android {
 }
 
 dependencies {
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1") {
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    }
+    implementation("org.bouncycastle:bcprov-jdk18on:1.81")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.81")
+    implementation("org.conscrypt:conscrypt-android:2.5.3")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
