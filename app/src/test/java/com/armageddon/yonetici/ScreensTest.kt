@@ -199,6 +199,8 @@ class ScreensTest {
     }
 
     @Test fun browseSelectTrashUndo() {
+        // Explicit fast-trash preference: still supports the existing undo workflow.
+        vm.prefs.update { it.copy(askDelete = false) }
         start()
         rule.runOnIdle { vm.openFolder(vm.internalRoot) }
         until { rule.onAllNodesWithText("DCIM").fetchSemanticsNodes().isNotEmpty() }
@@ -418,6 +420,63 @@ class ScreensTest {
     @Test @Config(qualifiers = TVQ) fun cloudCodeTv() { tv { LoginBox(com.armageddon.yonetici.data.Clouds.State.Code("https://www.microsoft.com/link", "HX4K9QWL")) {} }; shot("84_kod_tv") }
 
     // --- Silme ---
+    @Test fun deletePreferenceAndActualFileMenuAreSafe() {
+        val dir = File(root, "DeleteSmoke").apply { mkdirs() }
+        val a = File(dir, "cancel_me.txt").apply { writeText("a") }
+        val b = File(dir, "trash_me.txt").apply { writeText("b") }
+        val c = File(dir, "permanent_me.txt").apply { writeText("c") }
+        assertTrue("new installs ask by default", vm.prefs.value.askDelete)
+        start()
+        rule.runOnIdle { vm.tab = Tab.SETTINGS }
+        rule.onNodeWithText("Silerken sor").performScrollTo().performClick()
+        rule.runOnIdle { assertFalse(vm.prefs.value.askDelete); assertFalse(Prefs(app).value.askDelete) }
+        rule.onNodeWithText("Silerken sor").performScrollTo().performClick()
+        rule.runOnIdle {
+            assertTrue(vm.prefs.value.askDelete)
+            assertTrue(Prefs(app).value.askDelete)
+            vm.onStop(); vm.onStart()
+            vm.openFolder(dir.path)
+        }
+        menuOf(a.name)
+        rule.onNodeWithText("Önce sorulur").assertExists()
+        tap("Sil")
+        see("Çöp kutusuna gider, oradan geri alabilirsin.")
+        rule.runOnIdle { assertTrue(vm.dialog is Dialog.Delete); assertTrue(a.exists()) }
+        tap("İptal")
+        rule.runOnIdle { assertTrue(a.exists()); assertNull(vm.dialog) }
+
+        menuOf(b.name); tap("Sil")
+        see("Çöp kutusuna gider, oradan geri alabilirsin.")
+        assertTrue(b.exists())
+        tap("Sil")
+        until { !b.exists() && vm.ops.state.value == null }
+        assertTrue(Trash.list(vm.roots).any { it.content.name == b.name })
+        assertTrue(a.exists())
+
+        menuOf(c.name); tap("Sil")
+        see("Çöp kutusuna gider, oradan geri alabilirsin.")
+        assertTrue(c.exists())
+        rule.onNodeWithText("Kalıcı sil").performClick()
+        see("Çöp kutusuna gitmez, geri alınamaz.")
+        rule.onNode(androidx.compose.ui.test.hasText("Kalıcı sil") and androidx.compose.ui.test.hasClickAction() and
+            androidx.compose.ui.test.SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button)).performClick()
+        until { !c.exists() && vm.ops.state.value == null }
+        assertFalse(Trash.list(vm.roots).any { it.content.name == c.name })
+        assertTrue(a.exists())
+    }
+
+    @Test fun pdfExternalViewIntentUsesReadOnlyContentUri() {
+        val f = File(root, "Download/örnek.PDF").apply { writeText("%PDF-1.4") }
+        val target = externalViewIntent(app, f.path)
+        assertEquals(android.content.Intent.ACTION_VIEW, target.action)
+        assertEquals("application/pdf", target.type)
+        assertEquals("content", target.data!!.scheme)
+        assertEquals(app.packageName + ".files", target.data!!.authority)
+        assertEquals(target.data, target.clipData!!.getItemAt(0).uri)
+        assertTrue(target.flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        assertEquals(0, target.flags and android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+    }
+
     @Test fun deletingAsksWhenWanted() {
         start(); val f = File(root, "Download/sil.txt").apply { parentFile!!.mkdirs(); writeText("x") }; val g = File(root, "Download/kalici.txt").apply { writeText("x") }
         fun it(x: File) = FileItem(x.path, x.name, false, 1, 0)

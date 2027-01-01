@@ -16,7 +16,7 @@ data class Settings(
     val sort: Sort = Sort(),
     val showHidden: Boolean = false,
     val trashDays: Int = 30,
-    val askDelete: Boolean = false,
+    val askDelete: Boolean = true,
     /** Çöp kutusu hatırlatması kapatıldığındaki boyut; 1 GB daha büyüyünce yeniden çıkar. */
     val trashSeen: Long = 0,
     val appLock: Boolean = false,
@@ -53,7 +53,7 @@ class Prefs(c: Context) {
         grid = sp.getBoolean("grid", false),
         sort = Sort(enumOf("sortBy", SortBy.NAME), sp.getBoolean("sortDesc", false)),
         showHidden = sp.getBoolean("hidden", false),
-        trashDays = sp.getInt("trashDays", 30), askDelete = sp.getBoolean("askDelete", false), trashSeen = sp.getLong("trashSeen", 0),
+        trashDays = sp.getInt("trashDays", 30), askDelete = sp.getBoolean("askDelete", true), trashSeen = sp.getLong("trashSeen", 0),
         appLock = sp.getBoolean("appLock", false),
         favorites = strings("fav"),
         tv = enumOf("tv", TvMode.AUTO),

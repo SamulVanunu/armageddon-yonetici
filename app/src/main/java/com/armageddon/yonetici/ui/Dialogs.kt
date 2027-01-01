@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.key
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -184,7 +186,14 @@ fun Dialogs(vm: Vm) {
         }
         is Dialog.Conflicts -> ConflictBox(d, close) { close(); vm.transfer(d, it) }
         is Dialog.Confirm -> Box2(stringResource(d.title), close, { MainBtn(stringResource(d.ok), { close(); d.action() }, danger = d.danger) }) { Text(d.text, fontSize = 16.sp) }
-        is Dialog.Delete -> DeleteBox(d.files.size, d.files.singleOrNull()?.name, close) { forever -> close(); if (forever) vm.erase(d.files) else vm.toTrash(d.files) }
+        is Dialog.Delete -> key(d) {
+            DeleteBox(d.files.size, d.files.singleOrNull()?.name, close) { forever ->
+                if (vm.dialog === d) {
+                    close()
+                    if (forever) vm.erase(d.files) else vm.toTrash(d.files)
+                }
+            }
+        }
         is Dialog.CannotOpen -> CannotOpen(vm, d, close)
         Dialog.SortMenu -> SortDialog(vm, close)
         is Dialog.Place -> Choice(stringResource(d.title), (d.options + if (d.current.isNotEmpty() && d.options.none { it.first == d.current }) listOf(d.current to vm.placeName(d.current)) else emptyList()) + ("" to stringResource(R.string.choose_folder)), d.current.ifEmpty { " " }, close) { d.pick(it) }
@@ -199,7 +208,7 @@ fun DeleteBox(count: Int, name: String?, onClose: () -> Unit, onOk: (Boolean) ->
     Box2(pluralStringResource(R.plurals.delete_ask, count, count), onClose, { MainBtn(stringResource(if (forever) R.string.delete_forever else R.string.delete), { onOk(forever) }, danger = true) }) {
         if (name != null) Text(name, Modifier.padding(bottom = 8.dp), color = ak.text, fontSize = 16.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.MiddleEllipsis)
         Text(stringResource(if (forever) R.string.delete_no_undo else R.string.delete_to_trash), fontSize = 15.sp, lineHeight = 21.sp)
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Checkbox) { forever = !forever }.heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).toggleable(value = forever, role = Role.Checkbox, onValueChange = { forever = it }).heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.material3.Checkbox(forever, null, Modifier.padding(end = 12.dp)); Text(stringResource(R.string.delete_forever), color = ak.text, fontSize = 16.sp)
         }
     }

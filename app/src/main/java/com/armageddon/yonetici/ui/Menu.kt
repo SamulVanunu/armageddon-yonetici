@@ -152,7 +152,7 @@ fun FileMenuSheet(vm: Vm, f: FileItem, onClose: () -> Unit) {
         if (!f.isDir && Archives.canOpen(f.name)) MainBtn(stringResource(if (extOf(f.name) == "zip") R.string.open_zip else R.string.open_archive), { onClose(); vm.open(Screen.Arc(f.path)) }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 54.dp))
         Column(Modifier.padding(top = 8.dp)) { rest.forEach { a -> ActionRow(a.icon, stringResource(a.label)) { onClose(); a.run() } } }
         HorizontalDivider(Modifier.padding(top = 8.dp, bottom = 4.dp), color = ak.line)
-        ActionRow(Icons.Outlined.Delete, stringResource(R.string.delete), stringResource(if (s.trashDays > 0) R.string.goes_to_trash else R.string.is_permanent), if (ak.dark) Color(0xFFFF6F65) else Color(0xFFC62F25)) { onClose(); vm.delete(listOf(f)) }
+        ActionRow(Icons.Outlined.Delete, stringResource(R.string.delete), stringResource(if (s.trashDays == 0) R.string.is_permanent else if (s.askDelete) R.string.delete_asks_each_time else R.string.goes_to_trash), if (ak.dark) Color(0xFFFF6F65) else Color(0xFFC62F25)) { onClose(); vm.delete(listOf(f)) }
         if (s.trashDays > 0) ActionRow(Icons.Outlined.DeleteForever, stringResource(R.string.delete_forever), stringResource(R.string.skips_trash), if (ak.dark) Color(0xFFFF6F65) else Color(0xFFC62F25)) { onClose(); vm.deleteForever(listOf(f)) }
     }
 }

@@ -411,6 +411,7 @@
     <string name="picker_saved">%1$s kaydedildi</string>
     <string name="near">Yakındakine gönder</string>
     <string name="ask_delete">Silerken sor</string>
+    <string name="delete_asks_each_time">Önce sorulur</string>
     <string name="ask_delete_sub">Çöp kutusuna mı gitsin, kalıcı mı silinsin, her seferinde sen seç</string>
     <string name="skips_trash">Çöp kutusuna gitmez</string>
     <string name="delete_to_trash">Çöp kutusuna gider, oradan geri alabilirsin.</string>

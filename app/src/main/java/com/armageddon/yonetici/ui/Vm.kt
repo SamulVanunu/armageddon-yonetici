@@ -337,14 +337,19 @@ class Vm(application: Application) : AndroidViewModel(application) {
     }
 
     fun delete(items: List<FileItem>) {
-        if (prefs.value.trashDays == 0) return deleteForever(items)
-        val list = files(items)
+        // Snapshot the current preference at the user's tap. Both single and multi-select
+        // use this gate; a pending confirm is never treated as an ordinary quick-trash.
+        if (items.isEmpty() || dialog != null) return
+        val settings = prefs.value
+        if (settings.trashDays == 0) return deleteForever(items)
+        val list = files(items).distinct()
         clearSelection()
-        if (prefs.value.askDelete) dialog = Dialog.Delete(list) else toTrash(list)
+        if (settings.askDelete) dialog = Dialog.Delete(list) else toTrash(list)
     }
     /** Çöp kutusuna uğramadan siler; her zaman onay ister. */
     fun deleteForever(items: List<FileItem>) {
-        val list = files(items)
+        if (items.isEmpty() || dialog != null) return
+        val list = files(items).distinct()
         clearSelection()
         dialog = Dialog.Confirm(R.string.delete_forever, app.loc.resources.getQuantityString(R.plurals.delete_forever_text, list.size, list.size), R.string.delete, true) { erase(list) }
     }

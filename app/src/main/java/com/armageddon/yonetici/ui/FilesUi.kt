@@ -109,8 +109,28 @@ val LocalFileMenu = compositionLocalOf { FileMenu({ _, _ -> }, {}) }
 
 fun uriOf(c: android.content.Context, path: String) = FileProvider.getUriForFile(c, c.packageName + ".files", File(path))
 
+/** Only the explicit local file is granted temporarily, including on Android OEM choosers. */
+internal fun externalViewIntent(c: android.content.Context, path: String): Intent {
+    val uri = uriOf(c, path)
+    val type = if (File(path).extension.equals("pdf", ignoreCase = true)) "application/pdf" else mimeOf(path)
+    return Intent(Intent.ACTION_VIEW).setDataAndType(uri, type).apply {
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        clipData = android.content.ClipData.newRawUri(null, uri)
+    }
+}
+
 fun openExternal(c: android.content.Context, path: String): Boolean = try {
-    c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uriOf(c, path), mimeOf(path)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); true
+    val target = externalViewIntent(c, path)
+    if (target.resolveActivity(c.packageManager) == null) false
+    else {
+        val chooser = Intent.createChooser(target, c.getString(R.string.open_with)).apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = target.clipData
+            if (Bio.activity(c) == null) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        c.startActivity(chooser)
+        true
+    }
 } catch (e: ActivityNotFoundException) { false } catch (e: IllegalArgumentException) { false } catch (e: SecurityException) { false }
 
 fun share(c: android.content.Context, items: List<FileItem>): Boolean = try {
