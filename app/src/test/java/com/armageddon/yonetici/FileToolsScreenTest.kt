@@ -31,6 +31,9 @@ class FileToolsScreenTest {
 
     @Before fun setup() {
         org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.AppOpsManager::class.java)).setMode("android:manage_external_storage", android.os.Process.myUid(), app.packageName, android.app.AppOpsManager.MODE_ALLOWED)
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("ext")
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.storage.StorageManager::class.java)).addStorageVolume(org.robolectric.shadows.StorageVolumeBuilder("0", Environment.getExternalStorageDirectory(), "Dahili", android.os.Process.myUserHandle(), Environment.MEDIA_MOUNTED).setIsPrimary(true).build())
+        org.robolectric.Shadows.shadowOf(app.packageManager).setPackagesForUid(android.os.Process.myUid(), app.packageName)
         root = Environment.getExternalStorageDirectory()
         root.mkdirs()
         vm = Vm(app)

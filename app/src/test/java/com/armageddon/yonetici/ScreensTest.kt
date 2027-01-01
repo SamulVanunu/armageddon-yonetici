@@ -558,7 +558,12 @@ class ScreensTest {
         key(K.DirectionRight); assertTrue(focused("Kopyala"))
         repeat(3) { key(K.DirectionDown) }; assertTrue(focused("Sil"))
         key(K.DirectionCenter)
-        until { !File(root, "Download/notlar.txt").exists() }
+        until { vm.dialog is Dialog.Delete && focused("İptal") }
+        assertTrue(File(root, "Download/notlar.txt").exists())
+        key(K.DirectionRight)
+        assertTrue(focused("Sil"))
+        key(K.DirectionCenter)
+        until { !File(root, "Download/notlar.txt").exists() && vm.ops.state.value == null }
         rule.runOnIdle { vm.back() }
         until { focused("Download") }
         rule.runOnIdle { vm.tvGo(Tab.SETTINGS) }; rule.waitForIdle(); shot("33_tv_ayarlar")
