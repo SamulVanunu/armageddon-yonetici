@@ -217,7 +217,7 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                 Screen.TrashBin -> TrashScreen(vm)
                 Screen.Duplicates -> DuplicatesScreen(vm)
                 Screen.About -> AboutScreen(vm)
-                Screen.Privacy -> LongText(vm, stringResource(R.string.privacy_policy), stringResource(R.string.privacy_text))
+                Screen.Privacy -> LongText(vm, stringResource(R.string.privacy_policy), stringResource(R.string.privacy_text) + "\n\n" + stringResource(R.string.apk_report_notice))
                 Screen.Licenses -> LongText(vm, stringResource(R.string.licenses), stringResource(R.string.licenses_text))
                 Screen.Network -> NetworkScreen(vm)
                 is Screen.Remote -> RemoteScreen(vm, s.server)

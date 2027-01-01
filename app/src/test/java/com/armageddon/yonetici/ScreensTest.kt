@@ -120,6 +120,7 @@ class ScreensTest {
         see("Daha yeni sürüm")
         rule.onNodeWithText("1.7 (7)").assertExists()
         rule.onNodeWithText("1.9 (9)").assertExists()
+        rule.onNodeWithText("VirusTotal raporunu görüntüle").performScrollTo().assertExists()
         shot("10_apk_surumu")
     }
 
