@@ -4,4 +4,10 @@
     <style name="Theme.Armageddon" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>
+    <style name="Theme.Armageddon.Starting" parent="Theme.Armageddon">
+        <item name="android:windowBackground">@drawable/launch_background</item>
+        <item name="android:statusBarColor">@color/window</item>
+        <item name="android:navigationBarColor">@color/window</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
 </resources>

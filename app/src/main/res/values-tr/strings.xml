@@ -418,7 +418,8 @@
     <string name="trash_big_sub">%1$s yer kaplıyor</string>
     <string name="trash_clear">Çöp kutusunu boşalt</string>
     <string name="trash_clear_go">Boşalt</string>
-    <string name="thanks">Fikirleriyle katkıda bulunanlar</string>
+    <string name="thanks">Uygulama desteği</string>
+    <string name="thanks_features">Yeni özelliklere ve fikirleriyle geliştirmeye katkıda bulunduğu için teşekkür ederiz.</string>
     <string name="err_rar">Bu RAR açılamıyor. Çok parçalı ya da çok eski şifreli arşivler desteklenmiyor.</string>
     <string name="drop">Tarayıcıdan al</string>
     <string name="drop_sub">iPhone ya da bilgisayar, uygulama kurmadan sana dosya yollasın</string>

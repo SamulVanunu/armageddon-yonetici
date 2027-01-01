@@ -333,7 +333,7 @@ class ScreensTest {
         assertTrue(com.armageddon.yonetici.data.Release.newer("1.10.0", "1.9.9")); assertFalse(com.armageddon.yonetici.data.Release.newer("1.3.0", "1.3.0")); assertNull(com.armageddon.yonetici.data.Release.github(o.put("draft", true)))
     }
 
-    @Test fun aboutThanks() { show { AboutScreen(vm) }; shot("77_tesekkur"); rule.onNodeWithText("Fikirleriyle katkıda bulunanlar").assertExists(); rule.onNodeWithText("@umutavcilar").assertExists() }
+    @Test fun aboutThanks() { show { AboutScreen(vm) }; shot("77_tesekkur"); rule.onNodeWithText("Uygulama desteği").assertExists(); rule.onNodeWithText("Umut Avcılar (@umutavcilar)").assertExists(); rule.onNodeWithText("Yeni özelliklere ve fikirleriyle geliştirmeye katkıda bulunduğu için teşekkür ederiz.").assertExists() }
     /** Sürüm notu uygulamadaki güncelleme penceresinde iki dilde de okunabilmeli. */
     @Test fun notesOfThisVersion() { val f = File("../surumler/${BuildConfig.VERSION_NAME}.md"); if (!f.exists()) return; val r = com.armageddon.yonetici.data.Release("x", "", 0, "", f.readText()); assertTrue(r.notes(true).size >= 4); assertEquals(r.notes(true).size, r.notes(false).size); assertTrue(r.notes(true).any { "APK kurulum ekranı" in it }); assertTrue(r.notes(false).any { "incoming APK" in it }) }
 

@@ -67,7 +67,7 @@ Yayın sürümü için proje köküne `keystore.properties` koy:
 Bu dosyayı ve .jks dosyasını kimseyle paylaşma, GitHub'a yükleme. `.gitignore` ikisini de dışarıda tutar.
 
 ## Teşekkür
-Fikirleriyle katkıda bulunanlar: umutavcilar (Telegram)
+Uygulama desteği: Umut Avcılar (@umutavcilar, Telegram). Yeni özelliklere ve fikirleriyle geliştirmeye katkıda bulunduğu için teşekkür ederiz.
 
 ## Kod düzeni
 - `data/`: dosya işlemleri, çöp kutusu, arşivler (ZIP, RAR, 7z, TAR), uygulama yedeği, güncelleme, USB izni, arama, kasa şifrelemesi, SMB/FTP, bulut (`Cloud.kt`, `Clouds.kt`, Google Drive için `Drive.kt`), Android dosya seçicisi (`Picked.kt`), şifreli RAR (`RarKey.kt`)

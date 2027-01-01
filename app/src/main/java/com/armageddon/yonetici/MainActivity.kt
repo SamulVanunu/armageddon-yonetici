@@ -76,6 +76,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The launch theme supplies the OS starting window; never delay app startup.
+        setTheme(R.style.Theme_Armageddon)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) take(intent)

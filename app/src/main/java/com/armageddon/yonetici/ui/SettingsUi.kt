@@ -158,7 +158,7 @@ fun SettingsScreen(vm: Vm) {
 }
 
 /** Fikirleriyle katkıda bulunanlar. Ad, kişi istediği hâliyle ve izniyle yazılır. */
-val THANKS = listOf("@umutavcilar")
+private val THANKS = listOf("Umut Avcılar (@umutavcilar)")
 
 @Composable
 fun AboutScreen(vm: Vm) = Box(Modifier.fillMaxSize()) {
@@ -176,7 +176,8 @@ fun AboutScreen(vm: Vm) = Box(Modifier.fillMaxSize()) {
         }
         if (THANKS.isNotEmpty()) Card(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp)) {
             Text(stringResource(R.string.thanks), Modifier.padding(start = 18.dp, end = 18.dp, top = 14.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(THANKS.joinToString(", "), Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp), color = ak.dim, fontSize = 15.sp, lineHeight = 21.sp)
+            Text(THANKS.joinToString(", "), Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp), color = ak.text, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+            Text(stringResource(R.string.thanks_features), Modifier.padding(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 16.dp), color = ak.dim, fontSize = 14.sp, lineHeight = 21.sp)
         }
         Text(stringResource(R.string.copyright), Modifier.padding(20.dp), color = ak.dim, fontSize = 13.sp)
     }

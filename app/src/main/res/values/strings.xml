@@ -418,7 +418,8 @@
     <string name="trash_big_sub">Using %1$s</string>
     <string name="trash_clear">Empty the trash</string>
     <string name="trash_clear_go">Empty</string>
-    <string name="thanks">Thanks for their ideas</string>
+    <string name="thanks">App support</string>
+    <string name="thanks_features">Thank you for helping with new features and ideas.</string>
     <string name="err_rar">This RAR can\'t be opened. Multi-part or very old encrypted archives aren\'t supported.</string>
     <string name="drop">Receive from a browser</string>
     <string name="drop_sub">Let an iPhone or computer send you files without installing an app</string>
