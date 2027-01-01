@@ -69,6 +69,8 @@ import androidx.core.content.FileProvider
 import com.armageddon.yonetici.R
 import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.PdfWork
+import com.armageddon.yonetici.data.PdfSave
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -236,8 +238,12 @@ private fun PdfReaderContent(vm: Vm, s: Screen.Pdf) {
             }
         }
     }
-    if (showTools && !s.secure) PdfToolsDialogInternal(file, total.takeIf { it > 0 }) { showTools = false }
-    if (!s.secure) drawPage?.let { PdfAnnotationDialog(file, it) { drawPage = null } }
+    if (showTools && !s.secure) PdfToolsDialogInternal(file, total.takeIf { it > 0 }, onOriginalSaved = {
+        openAttempt++; vm.ops.say(context.getString(R.string.pdf_saved_path, file.absolutePath))
+    }) { showTools = false }
+    if (!s.secure) drawPage?.let { PdfAnnotationDialog(file, it, onOriginalSaved = {
+        openAttempt++; vm.ops.say(context.getString(R.string.pdf_saved_path, file.absolutePath))
+    }) { drawPage = null } }
     if (goto && total > 0) {
         var number by remember { mutableStateOf((current + 1).toString()) }
         val target = number.toIntOrNull()?.takeIf { it in 1..total }
@@ -400,11 +406,121 @@ private fun PdfInfoCard(message: String, icon: ImageVector = Icons.Rounded.Info)
     }
 }
 
+
+private fun pdfDownloads(): File {
+    @Suppress("DEPRECATION")
+    return Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+}
+
+private fun pdfSaveError(error: Exception): Int = when (error) {
+    is java.nio.file.FileAlreadyExistsException -> R.string.pdf_destination_exists
+    is java.nio.file.AtomicMoveNotSupportedException -> R.string.pdf_atomic_unavailable
+    is PdfSave.ChangedDestinationException -> R.string.pdf_destination_changed
+    is java.nio.file.AccessDeniedException, is SecurityException -> R.string.pdf_destination_denied
+    else -> R.string.pdf_tool_failed
+}
+
+/** Save targets are explicit local paths; Save As never replaces an existing file.
+ * A session's own generated PDF becomes the working output, so repeated Save updates it
+ * instead of producing another numbered copy. The source requires separate confirmation. */
 @Composable
-fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) = PdfToolsDialogInternal(initial, null, onClose)
+private fun PdfSaveControls(
+    busy: Boolean, enabled: Boolean, multiple: Boolean, source: File?, overwriteSource: File?,
+    active: File?, onCancel: () -> Unit, onSave: (File, Boolean) -> Unit,
+) {
+    var chooseAs by remember { mutableStateOf(false) }
+    var confirmTarget by remember { mutableStateOf<File?>(null) }
+    val working = if (multiple) null else active ?: overwriteSource
+    if (busy) {
+        OutlinedButton(onCancel, Modifier.fillMaxWidth()) { Text(stringResource(R.string.cancel)) }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            working?.let {
+                Text(stringResource(R.string.pdf_save_target, it.absolutePath), color = ak.dim,
+                    modifier = Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ chooseAs = true }, Modifier.weight(1f), enabled = enabled) {
+                    Text(stringResource(R.string.pdf_save_as))
+                }
+                if (!multiple) Button({
+                    if (active != null) onSave(active, true)
+                    else if (overwriteSource != null) confirmTarget = overwriteSource
+                    else chooseAs = true
+                }, Modifier.weight(1f), enabled = enabled) {
+                    Text(stringResource(R.string.pdf_save))
+                }
+            }
+        }
+    }
+    if (chooseAs && !busy) {
+        val downloads = remember { pdfDownloads() }
+        val sourceFolder = source?.absoluteFile?.parentFile
+        var inSource by remember { mutableStateOf(false) }
+        val folder = if (inSource && sourceFolder != null) sourceFolder else downloads
+        val suggested = remember(source, active, multiple) {
+            val stem = (active ?: source)?.nameWithoutExtension
+                ?.filterNot { it == '/' || it == '\\' || it.isISOControl() }
+                ?.take(80)?.trim()?.ifBlank { null } ?: "Armageddon-PDF"
+            stem + if (multiple) "-pages" else if (source != null || active != null) "-edited" else ""
+        }
+        var name by remember { mutableStateOf(suggested + if (multiple) "" else ".pdf") }
+        val target = remember(name, folder, multiple) {
+            runCatching { PdfSave.destination(folder, name, multiple) }.getOrNull()
+        }
+        AlertDialog(onDismissRequest = { chooseAs = false },
+            title = { Text(stringResource(R.string.pdf_save_as)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(if (multiple) R.string.pdf_save_many_hint else R.string.pdf_save_as_hint))
+                    OutlinedTextField(name, { name = it.take(230) }, Modifier.fillMaxWidth(),
+                        singleLine = true, isError = target == null,
+                        label = { Text(stringResource(if (multiple) R.string.pdf_output_folder_name else R.string.pdf_output_file_name)) })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(!inSource, { inSource = false })
+                        Text(stringResource(R.string.pdf_downloads))
+                    }
+                    if (sourceFolder != null && sourceFolder.absolutePath != downloads.absolutePath) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(inSource, { inSource = true })
+                            Text(stringResource(R.string.pdf_source_folder))
+                        }
+                    }
+                    Text(target?.absolutePath ?: stringResource(R.string.pdf_invalid_output_name),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (target == null) MaterialTheme.colorScheme.error else ak.dim)
+                }
+            },
+            confirmButton = {
+                TextButton({
+                    val selected = target ?: return@TextButton
+                    chooseAs = false; onSave(selected, false)
+                }, enabled = target != null) { Text(stringResource(R.string.pdf_save_as)) }
+            },
+            dismissButton = { TextButton({ chooseAs = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+    confirmTarget?.takeIf { !busy }?.let { target ->
+        AlertDialog(onDismissRequest = { confirmTarget = null },
+            title = { Text(stringResource(R.string.pdf_overwrite_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.pdf_overwrite_warning))
+                    Text(target.absolutePath, color = ak.dim, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { Button({
+                confirmTarget = null; onSave(target, true)
+            }) { Text(stringResource(R.string.pdf_overwrite_confirm)) } },
+            dismissButton = { TextButton({ confirmTarget = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
 
 @Composable
-private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClose: () -> Unit) {
+fun PdfToolsDialog(initial: File? = null, onClose: () -> Unit) = PdfToolsDialogInternal(initial, null, onClose = onClose)
+
+@Composable
+private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOriginalSaved: () -> Unit = {}, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var op by remember(initial) { mutableStateOf(if (initial != null) PdfWork.Operation.COPY else PdfWork.Operation.PHOTOS) }
@@ -422,7 +538,9 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClo
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var outcome by remember { mutableStateOf<File?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var activeOutput by remember(op) { mutableStateOf<File?>(null) }
+    var sourceReplaced by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<Int?>(null) }
     var cameraTemp by remember { mutableStateOf<File?>(null) }
     val cameraFiles = remember { mutableListOf<File>() }
     val photoMode = op == PdfWork.Operation.PHOTOS
@@ -438,10 +556,10 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClo
 
     val choosePdfs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         documents = (documents + it).distinct().take(PdfWork.MAX_PAGES - if (initial != null) 1 else 0)
-        outcome = null; failed = false
+        outcome = null; errorText = null
     }
     val choosePhotos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        photos = (photos + it).distinct().take(PdfWork.MAX_PAGES); outcome = null; failed = false
+        photos = (photos + it).distinct().take(PdfWork.MAX_PAGES); outcome = null; errorText = null
     }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = cameraTemp
@@ -469,8 +587,8 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClo
         val other = index + delta
         if (other in copy.indices) { val item = copy[index]; copy[index] = copy[other]; copy[other] = item; replaceSelection(copy) }
     }
-    fun start() {
-        if (busy) return
+    fun start(destination: File, replace: Boolean) {
+        if (busy || sourceReplaced) return
         val options = PdfWork.Options(op, order, rotate,
             (if (letter) PdfWork.LETTER else PdfWork.A4).let { if (landscape) it.landscape() else it },
             quality.toInt(), note, inputText)
@@ -478,25 +596,37 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClo
         val uris = selected.toList()
         val password = if (removeMode) knownPassword else ""
         knownPassword = ""
-        busy = true; failed = false; outcome = null
+        busy = true; errorText = null; outcome = null
+        val replacingOriginal = replace && initial != null && destination.absolutePath == initial.absolutePath
+        val committed = AtomicReference<File?>(null)
+        fun complete(result: File) {
+            outcome = result
+            if (!PdfWork.multiOutput(op)) activeOutput = result
+            if (replacingOriginal) {
+                sourceReplaced = true
+                onOriginalSaved()
+            }
+        }
         job = scope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    @Suppress("DEPRECATION")
-                    val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                    if (!folder.exists()) folder.mkdirs()
-                    PdfWork.create(context.applicationContext, sources, uris, folder, options, password)
+                    val parent = destination.absoluteFile.parentFile
+                    parent?.let { if (it == pdfDownloads().absoluteFile && !it.exists()) it.mkdirs() }
+                    PdfWork.save(context.applicationContext, sources, uris, destination, replace, options, password)
+                        .also { committed.set(it) }
                 }
-                outcome = result
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { failed = true }
+                complete(result)
+            } catch (_: CancellationException) {
+                // Once a rename has completed, cancellation cannot undo it; report the actual result.
+                committed.get()?.let { complete(it) } ?: run { errorText = R.string.pdf_save_canceled }
+            } catch (e: Exception) { errorText = pdfSaveError(e) }
             finally { busy = false; job = null }
         }
     }
     fun back() {
         if (!busy) {
-            if (catalog) onClose()
-            else { catalog = true; knownPassword = ""; outcome = null; failed = false }
+            if (catalog || sourceReplaced) onClose()
+            else { catalog = true; knownPassword = ""; outcome = null; errorText = null }
         }
     }
     Dialog(onDismissRequest = ::back, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, dismissOnBackPress = !busy)) {
@@ -521,7 +651,7 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClo
                         if (catalog) {
                             PdfInfoCard(stringResource(R.string.pdf_tools_description))
                             PdfToolCatalog(op, !busy, android.os.Build.VERSION.SDK_INT >= 35) {
-                                op = it; knownPassword = ""; outcome = null; failed = false; catalog = false
+                                op = it; activeOutput = null; knownPassword = ""; outcome = null; errorText = null; catalog = false
                             }
                         } else {
                             Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), color = ak.card,
@@ -545,7 +675,7 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClo
                                     check(f.createNewFile())
                                     cameraTemp = f
                                     takePhoto.launch(FileProvider.getUriForFile(context, context.packageName + ".files", f))
-                                } catch (e: Exception) { cameraTemp = null; f.delete(); failed = true }
+                                } catch (e: Exception) { cameraTemp = null; f.delete(); errorText = R.string.pdf_tool_failed }
                             }, enabled = !busy && cameraTemp == null && photos.size < PdfWork.MAX_PAGES) { Text(stringResource(R.string.pdf_camera)) }
                         }
                         selected.forEachIndexed { i, u ->
@@ -591,28 +721,32 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onClo
                         Text(stringResource(R.string.pdf_quality, quality.toInt()))
                         Slider(quality, { quality = it }, valueRange = 40f..95f, enabled = !busy)
                     }
-                    if (failed) Text(stringResource(R.string.pdf_tool_failed), color = MaterialTheme.colorScheme.error)
-                    outcome?.let { PdfInfoCard(stringResource(R.string.pdf_saved, it.name), Icons.Rounded.Check) }
+                    errorText?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                    outcome?.let { PdfInfoCard(stringResource(R.string.pdf_saved_path, it.absolutePath), Icons.Rounded.Check) }
+                    if (sourceReplaced) PdfInfoCard(stringResource(R.string.pdf_reopen_after_save))
 
                         }
                     }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (!catalog) Surface(color = ak.bar, shadowElevation = 4.dp) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton({ if (busy) job?.cancel() else back() }, Modifier.weight(1f)) {
-                            Text(stringResource(if (busy) R.string.cancel else R.string.pdf_change_tool))
-                        }
-                        Button(::start, Modifier.weight(1f), enabled = !busy && when {
-                            textMode -> inputText.isNotBlank()
-                            photoMode -> photos.isNotEmpty()
-                            removeMode -> knownPassword.isNotEmpty() && (initial != null || selected.isNotEmpty())
-                            else -> (initial != null || documents.isNotEmpty()) &&
-                                !(initialPageCount != null && initialPageCount > PdfWork.MAX_PAGES && order.isBlank())
-                        }) { Text(stringResource(R.string.pdf_save_copy)) }
+                if (!catalog && !sourceReplaced) Surface(color = ak.bar, shadowElevation = 4.dp) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        PdfSaveControls(
+                            busy = busy,
+                            enabled = when {
+                                textMode -> inputText.isNotBlank()
+                                photoMode -> photos.isNotEmpty()
+                                removeMode -> knownPassword.isNotEmpty() && (initial != null || selected.isNotEmpty())
+                                else -> (initial != null || documents.isNotEmpty()) &&
+                                    !(initialPageCount != null && initialPageCount > PdfWork.MAX_PAGES && order.isBlank())
+                            },
+                            multiple = PdfWork.multiOutput(op), source = if (pdfMode) initial else null,
+                            overwriteSource = if (pdfMode && !PdfWork.multiOutput(op)) initial else null,
+                            active = activeOutput, onCancel = { job?.cancel() }, onSave = ::start,
+                        )
                     }
                 }
+
             }
         }
     }
@@ -628,7 +762,7 @@ private fun markName(kind: PdfWork.MarkKind): Int = when (kind) {
 
 /** Visual freehand marks on the selected PDF page. Never edits the original or claims a digital signature. */
 @Composable
-private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
+private fun PdfAnnotationDialog(source: File, page: Int, onOriginalSaved: () -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preview by produceState<Result<Pair<Bitmap, Int>>?>(null, source, page) {
@@ -647,8 +781,42 @@ private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
     LaunchedEffect(large) { if (large) onlyPage = true }
     var busy by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    var errorText by remember { mutableStateOf<Int?>(null) }
     var saved by remember { mutableStateOf<File?>(null) }
+    var activeOutput by remember { mutableStateOf<File?>(null) }
+
+    fun start(destination: File, replace: Boolean) {
+        if (busy || strokes.isEmpty()) return
+        val replacingOriginal = replace && destination.absolutePath == source.absolutePath
+        val options = PdfWork.Options(PdfWork.Operation.COPY,
+            order = if (onlyPage || large) (page + 1).toString() else "",
+            marks = listOf(PdfWork.PageMarks(page, strokes)))
+        busy = true; errorText = null; saved = null
+        val committed = AtomicReference<File?>(null)
+        fun complete(file: File) {
+            saved = file; activeOutput = file
+            if (replacingOriginal) {
+                // Reload the actual new file, not the old rendered descriptor, and never
+                // apply the same marks a second time to the already overwritten original.
+                onOriginalSaved(); onClose()
+            }
+        }
+        job = scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    destination.absoluteFile.parentFile?.let {
+                        if (it == pdfDownloads().absoluteFile && !it.exists()) it.mkdirs()
+                    }
+                    PdfWork.save(context.applicationContext, listOf(source), emptyList(), destination, replace, options)
+                        .also { committed.set(it) }
+                }
+                complete(result)
+            } catch (_: CancellationException) {
+                committed.get()?.let { complete(it) } ?: run { errorText = R.string.pdf_save_canceled }
+            } catch (e: Exception) { errorText = pdfSaveError(e) }
+            finally { busy = false; job = null }
+        }
+    }
 
     Dialog(onDismissRequest = { if (!busy) onClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = !busy, dismissOnClickOutside = false)) {
         Surface(Modifier.fillMaxWidth(.97f).fillMaxHeight(.96f), color = ak.bg, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
@@ -739,8 +907,8 @@ private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
                     }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (failed) Text(stringResource(R.string.pdf_tool_failed), color = MaterialTheme.colorScheme.error)
-                saved?.let { Text(stringResource(R.string.pdf_saved, it.name), color = ak.text) }
+                errorText?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+                saved?.let { Text(stringResource(R.string.pdf_saved_path, it.absolutePath), color = ak.text) }
                 if (large) Text(stringResource(R.string.pdf_large_mark_page_only, documentPages), color = ak.blueText,
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -749,27 +917,14 @@ private fun PdfAnnotationDialog(source: File, page: Int, onClose: () -> Unit) {
                 }
                 Text(stringResource(R.string.pdf_draw_warning), color = ak.dim, style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(bottom = 5.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton({ if (busy) job?.cancel() else onClose() }, Modifier.weight(1f)) { Text(stringResource(if (busy) R.string.cancel else R.string.pdf_close)) }
-                    Button({
-                        if (busy || strokes.isEmpty()) return@Button
-                        val options = PdfWork.Options(PdfWork.Operation.COPY, order = if (onlyPage || large) (page + 1).toString() else "",
-                            marks = listOf(PdfWork.PageMarks(page, strokes)))
-                        busy = true; failed = false; saved = null
-                        job = scope.launch {
-                            try {
-                                saved = withContext(Dispatchers.IO) {
-                                    @Suppress("DEPRECATION")
-                                    val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                                    if (!folder.exists()) folder.mkdirs()
-                                    PdfWork.create(context.applicationContext, listOf(source), emptyList(), folder, options)
-                                }
-                            } catch (e: CancellationException) { throw e }
-                            catch (e: Exception) { failed = true }
-                            finally { busy = false; job = null }
-                        }
-                    }, Modifier.weight(1f), enabled = !busy && strokes.isNotEmpty() && preview?.isSuccess == true) { Text(stringResource(R.string.pdf_save_copy)) }
-                }
+                PdfSaveControls(
+                    busy = busy, enabled = strokes.isNotEmpty() && preview?.isSuccess == true,
+                    multiple = false, source = source,
+                    // A one-page extract must never silently replace a larger source document.
+                    overwriteSource = if (onlyPage || large) null else source,
+                    active = activeOutput, onCancel = { job?.cancel() }, onSave = ::start,
+                )
+
             }
         }
     }

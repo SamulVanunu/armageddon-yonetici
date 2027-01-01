@@ -25,8 +25,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** The app never modifies source documents. Page operations are explicitly image-based copies;
- *  they do not preserve text layers, links, forms, signatures or other PDF metadata. */
+/** Save As preserves source documents. Explicit, confirmed Save may replace a source atomically.
+ * Raster operations do not preserve text layers, links, forms, signatures or other PDF metadata. */
 internal object PdfWork {
     const val MAX_PAGES = 100
     const val MAX_PIXELS = 3_000_000L
@@ -390,77 +390,85 @@ internal object PdfWork {
                        val paper: Paper = A4, val quality: Int = 85, val annotation: String = "",
                        val text: String = "", val marks: List<PageMarks> = emptyList())
 
-    /** Commit a private-to-work directory only once every output is complete. No overwrite. */
-    suspend fun create(context: Context, sources: List<File>, uris: List<Uri>, outputRoot: File,
-                       options: Options, knownPassword: String = ""): File {
+    fun multiOutput(operation: Operation): Boolean = operation == Operation.SPLIT || operation == Operation.IMAGES
+
+    /** Produce exactly one staged PDF, or an intentional split/image export folder.
+     * Selected provider URIs need a bounded seekable spool; ordinary source files are read in place.
+     * Only a fully written output is committed. No source is truncated early.
+     */
+    suspend fun save(context: Context, sources: List<File>, uris: List<Uri>, destination: File,
+                     replace: Boolean, options: Options, knownPassword: String = ""): File {
         require(sources.size + uris.size <= MAX_PAGES)
         require(options.quality in 40..95 && options.rotate in listOf(0, 90, 180, 270))
-        require(outputRoot.isDirectory && outputRoot.canWrite())
-        val privateWork = File(context.cacheDir, "pdfwork-${UUID.randomUUID()}").apply { check(mkdir()) }
-        val unique = "Armageddon-PDF-${UUID.randomUUID().toString().take(12)}"
-        val temp = File(outputRoot, ".$unique.part")
-        val done = File(outputRoot, unique)
+        val operationContext = coroutineContext
+        val canceled = Runnable { operationContext.ensureActive() }
+        var privateWork: File? = null
         try {
-            check(temp.mkdir())
-            val files = sources + copyInputs(context, uris, privateWork)
-            require(files.all { it.isFile && it.length() in 1..MAX_INPUT_BYTES })
-            require(files.sumOf { it.length() } <= MAX_TOTAL_INPUT_BYTES)
-            require(options.marks.map { it.page }.distinct().size == options.marks.size)
-            options.marks.forEach { require(it.page >= 0); validateStrokes(it.strokes) }
-            require(options.marks.sumOf { m -> m.strokes.sumOf { it.points.size } } <= MAX_POINTS)
-            when (options.operation) {
-                Operation.REMOVE_PASSWORD -> {
-                    require(android.os.Build.VERSION.SDK_INT >= 35 && files.size == 1)
-                    removeKnownPassword(files.single(), File(temp, "unprotected.pdf"), knownPassword)
+            PdfSave.begin(destination, replace, multiOutput(options.operation), canceled).use { transaction ->
+                val staged = transaction.staging()
+                val inputs = if (uris.isEmpty()) emptyList() else {
+                    val folder = File(context.cacheDir, "pdfwork-${UUID.randomUUID()}").apply { check(mkdir()) }
+                    privateWork = folder
+                    copyInputs(context, uris, folder)
                 }
-                Operation.TEXT -> FileOutputStream(File(temp, "text.pdf")).use {
-                    textPdf(it, options.text, options.paper)
-                }
-                Operation.PHOTOS -> {
-                    require(files.isNotEmpty())
-                    val width = if (options.quality < 70) 1000 else 2000
-                    FileOutputStream(File(temp, "photos.pdf")).use {
-                        rasterPdf(it, files.size, options.quality, options.paper) { i -> image(files[i], width) }
+                val files = sources + inputs
+                require(files.all { it.isFile && it.length() in 1..MAX_INPUT_BYTES })
+                require(files.sumOf { it.length() } <= MAX_TOTAL_INPUT_BYTES)
+                require(options.marks.map { it.page }.distinct().size == options.marks.size)
+                options.marks.forEach { require(it.page >= 0); validateStrokes(it.strokes) }
+                require(options.marks.sumOf { m -> m.strokes.sumOf { it.points.size } } <= MAX_POINTS)
+                when (options.operation) {
+                    Operation.REMOVE_PASSWORD -> {
+                        require(android.os.Build.VERSION.SDK_INT >= 35 && files.size == 1)
+                        removeKnownPassword(files.single(), staged, knownPassword)
                     }
-                }
-                else -> {
-                    require(files.isNotEmpty())
-                    Pages(files).use { p ->
-                        val selected = parseOrder(options.order, p.count)
-                        val small = options.operation == Operation.SMALL_COPY
-                        val width = if (small) 850 else if (options.quality < 70) 1150 else 2000
-                        suspend fun bitmap(i: Int): Bitmap {
-                            coroutineContext.ensureActive()
-                            return p.render(selected[i], width, options.rotate, options.annotation,
-                                options.marks.firstOrNull { it.page == selected[i].index }?.strokes.orEmpty())
+                    Operation.TEXT -> FileOutputStream(staged).use {
+                        textPdf(it, options.text, options.paper)
+                    }
+                    Operation.PHOTOS -> {
+                        require(files.isNotEmpty())
+                        val width = if (options.quality < 70) 1000 else 2000
+                        FileOutputStream(staged).use {
+                            rasterPdf(it, files.size, options.quality, options.paper) { i -> image(files[i], width) }
                         }
-                        when (options.operation) {
-                            Operation.SPLIT -> selected.indices.forEach { i ->
+                    }
+                    else -> {
+                        require(files.isNotEmpty())
+                        Pages(files).use { p ->
+                            val selected = parseOrder(options.order, p.count)
+                            val small = options.operation == Operation.SMALL_COPY
+                            val width = if (small) 850 else if (options.quality < 70) 1150 else 2000
+                            suspend fun bitmap(i: Int): Bitmap {
                                 coroutineContext.ensureActive()
-                                FileOutputStream(File(temp, "page-${i + 1}.pdf")).use {
-                                    rasterPdf(it, 1, options.quality) { bitmap(i) }
+                                return p.render(selected[i], width, options.rotate, options.annotation,
+                                    options.marks.firstOrNull { it.page == selected[i].index }?.strokes.orEmpty())
+                            }
+                            when (options.operation) {
+                                Operation.SPLIT -> selected.indices.forEach { i ->
+                                    coroutineContext.ensureActive()
+                                    FileOutputStream(File(staged, "page-${i + 1}.pdf")).use {
+                                        rasterPdf(it, 1, options.quality) { bitmap(i) }
+                                    }
+                                }
+                                Operation.IMAGES -> selected.indices.forEach { i ->
+                                    coroutineContext.ensureActive()
+                                    val b = bitmap(i)
+                                    try {
+                                        FileOutputStream(File(staged, "page-${i + 1}.jpg")).use {
+                                            require(b.compress(Bitmap.CompressFormat.JPEG, options.quality, it))
+                                        }
+                                    } finally { b.recycle() }
+                                }
+                                else -> FileOutputStream(staged).use {
+                                    rasterPdf(it, selected.size, if (small) min(options.quality, 65) else options.quality) { i -> bitmap(i) }
                                 }
                             }
-                            Operation.IMAGES -> selected.indices.forEach { i ->
-                                coroutineContext.ensureActive()
-                                val b = bitmap(i)
-                                try {
-                                    FileOutputStream(File(temp, "page-${i + 1}.jpg")).use {
-                                        require(b.compress(Bitmap.CompressFormat.JPEG, options.quality, it))
-                                    }
-                                } finally { b.recycle() }
-                            }
-                            else -> FileOutputStream(File(temp, "document.pdf")).use {
-                                rasterPdf(it, selected.size, if (small) min(options.quality, 65) else options.quality) { i -> bitmap(i) }
-                            }
                         }
                     }
                 }
+                return transaction.commit(canceled)
             }
-            coroutineContext.ensureActive()
-            check(!done.exists() && temp.renameTo(done))
-            return done
-        } finally { temp.deleteRecursively(); privateWork.deleteRecursively() }
+        } finally { privateWork?.deleteRecursively() }
     }
 
     internal suspend fun textPdf(out: OutputStream, text: String, paper: Paper) {

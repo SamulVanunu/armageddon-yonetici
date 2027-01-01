@@ -118,6 +118,30 @@ class PdfWorkTest {
         } finally { b.recycle() }
     }
 
+    @Test fun photoToPdfWritesOneNamedFileAndUpdatesSameWorkingOutput() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val root = java.nio.file.Files.createTempDirectory("pdf-save-output-test").toFile()
+        try {
+            val source = File(root, "image.png")
+            val bitmap = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.BLUE)
+                source.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { bitmap.recycle() }
+            val original = source.readBytes()
+            val output = File(root, "edited.pdf")
+            val first = PdfWork.save(context, listOf(source), emptyList(), output, false,
+                PdfWork.Options(PdfWork.Operation.PHOTOS))
+            assertEquals(output, first)
+            assertTrue(output.readBytes().copyOfRange(0, 8).toString(Charsets.US_ASCII).startsWith("%PDF-"))
+            val second = PdfWork.save(context, listOf(source), emptyList(), output, true,
+                PdfWork.Options(PdfWork.Operation.PHOTOS, quality = 65))
+            assertEquals(first, second)
+            assertArrayEquals(original, source.readBytes())
+            assertEquals(listOf("edited.pdf", "image.png"), root.list()!!.sorted())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun failureDoesNotOverwriteOrExposePartialOutput() = runBlocking {
         val context = RuntimeEnvironment.getApplication()
         val root = java.nio.file.Files.createTempDirectory("pdfwork-test").toFile()
@@ -125,7 +149,7 @@ class PdfWorkTest {
             val bad = File(root, "keep.jpg").apply { writeText("not a jpeg") }
             val before = bad.readBytes()
             val result = runCatching {
-                PdfWork.create(context, listOf(bad), emptyList(), root, PdfWork.Options(PdfWork.Operation.PHOTOS))
+                PdfWork.save(context, listOf(bad), emptyList(), File(root, "output.pdf"), false, PdfWork.Options(PdfWork.Operation.PHOTOS))
             }
             assertTrue(result.isFailure)
             assertArrayEquals(before, bad.readBytes())
