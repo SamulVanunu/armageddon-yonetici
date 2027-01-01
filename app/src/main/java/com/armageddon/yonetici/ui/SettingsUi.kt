@@ -1,7 +1,17 @@
 package com.armageddon.yonetici.ui
 
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,8 +72,25 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-private fun Group(title: String, content: @Composable () -> Unit) = Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp)) {
-    Text(title, Modifier.padding(start = 18.dp, top = 14.dp, bottom = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.SemiBold); content()
+private fun Group(title: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+    Text(title, Modifier.padding(start = 8.dp, bottom = 7.dp), color = ak.blueText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Card(Modifier.fillMaxWidth()) { content() }
+}
+
+@Composable
+private fun ModernSettingRow(icon: ImageVector, title: String, value: String? = null, sub: String? = null, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp).tvRing(shape).clickable(onClick = onClick).heightIn(min = 62.dp).padding(horizontal = 11.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).background(ak.blueText.copy(alpha = .11f), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(23.dp), tint = ak.blueText)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(title, color = ak.text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            if (sub != null) Text(sub, color = ak.dim, fontSize = 13.sp, lineHeight = 18.sp)
+            if (value != null && trailing == null) Text(value, color = ak.dim, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (trailing != null) trailing() else Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = ak.dim)
+    }
 }
 
 @Composable
@@ -103,38 +130,44 @@ fun SettingsScreen(vm: Vm) {
         "trash" -> Choice(stringResource(R.string.trash_keep), days, s.trashDays, close) { d -> vm.prefs.update { it.copy(trashDays = d) } }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-        item { TopBar(stringResource(R.string.tab_settings), null) }
+        item {
+            TopBar(stringResource(R.string.tab_settings), null)
+            if (BuildConfig.TEST_CHANNEL) Card(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+                Text(stringResource(R.string.test_update_channel), Modifier.padding(start = 16.dp, top = 12.dp), color = ak.blueText, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("v" + BuildConfig.VERSION_NAME, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = ak.text, fontSize = 14.sp)
+            }
+        }
         item {
             Group(stringResource(R.string.appearance)) {
-                SettingRow(Icons.AutoMirrored.Outlined.ViewList, stringResource(R.string.custom_home), onClick = { pick = "custom" })
-                SettingRow(Icons.Outlined.DarkMode, stringResource(R.string.theme), themes.first { it.first == s.theme }.second, onClick = { pick = "theme" })
-                SettingRow(Icons.Outlined.Language, stringResource(R.string.language), langs.firstOrNull { it.first == lang }?.second ?: langs[0].second, onClick = { pick = "lang" })
-                SettingRow(Icons.Outlined.Tv, stringResource(R.string.tv_view), tvs.first { it.first == s.tv }.second, onClick = { pick = "tv" })
+                ModernSettingRow(Icons.AutoMirrored.Outlined.ViewList, stringResource(R.string.custom_home), onClick = { pick = "custom" })
+                ModernSettingRow(Icons.Outlined.DarkMode, stringResource(R.string.theme), themes.first { it.first == s.theme }.second, onClick = { pick = "theme" })
+                ModernSettingRow(Icons.Outlined.Language, stringResource(R.string.language), langs.firstOrNull { it.first == lang }?.second ?: langs[0].second, onClick = { pick = "lang" })
+                ModernSettingRow(Icons.Outlined.Tv, stringResource(R.string.tv_view), tvs.first { it.first == s.tv }.second, onClick = { pick = "tv" })
             }
             Group(stringResource(R.string.file_management)) {
-                if (!LocalTv.current) SettingRow(Icons.AutoMirrored.Outlined.ViewList, stringResource(R.string.default_view), views.first { it.first == s.grid }.second, onClick = { pick = "view" })
-                SettingRow(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort), sortName(s.sort), onClick = { pick = "sort" })
-                SettingRow(Icons.Outlined.Visibility, stringResource(R.string.hidden_files), onClick = { vm.prefs.update { it.copy(showHidden = !it.showHidden) } }) { Toggle(s.showHidden) }
-                SettingRow(Icons.Outlined.Delete, stringResource(R.string.trash), days.firstOrNull { it.first == s.trashDays }?.second, onClick = { pick = "trash" })
-                if (s.trashDays > 0) SettingRow(Icons.Outlined.DeleteForever, stringResource(R.string.ask_delete), sub = stringResource(R.string.ask_delete_sub), onClick = { vm.prefs.update { it.copy(askDelete = !it.askDelete) } }) { Toggle(s.askDelete) }
+                if (!LocalTv.current) ModernSettingRow(Icons.AutoMirrored.Outlined.ViewList, stringResource(R.string.default_view), views.first { it.first == s.grid }.second, onClick = { pick = "view" })
+                ModernSettingRow(Icons.AutoMirrored.Rounded.Sort, stringResource(R.string.sort), sortName(s.sort), onClick = { pick = "sort" })
+                ModernSettingRow(Icons.Outlined.Visibility, stringResource(R.string.hidden_files), onClick = { vm.prefs.update { it.copy(showHidden = !it.showHidden) } }) { Toggle(s.showHidden) }
+                ModernSettingRow(Icons.Outlined.Delete, stringResource(R.string.trash), days.firstOrNull { it.first == s.trashDays }?.second, onClick = { pick = "trash" })
+                if (s.trashDays > 0) ModernSettingRow(Icons.Outlined.DeleteForever, stringResource(R.string.ask_delete), sub = stringResource(R.string.ask_delete_sub), onClick = { vm.prefs.update { it.copy(askDelete = !it.askDelete) } }) { Toggle(s.askDelete) }
             }
             Group(stringResource(R.string.near)) {
-                SettingRow(Icons.Outlined.Sensors, stringResource(R.string.near_always), sub = stringResource(R.string.near_always_sub), onClick = { vm.prefs.update { it.copy(nearAlways = !it.nearAlways) }; if (vm.prefs.value.nearAlways) com.armageddon.yonetici.ops.NearbyService.start(vm.app) }) { Toggle(s.nearAlways) }
-                SettingRow(Icons.Outlined.FolderOpen, stringResource(R.string.save_place), sub = vm.placeName(com.armageddon.yonetici.ops.AppHost(vm.app).dest().path), onClick = { vm.choosePlace(R.string.save_place, R.string.near_save_here, "Download", com.armageddon.yonetici.ops.AppHost(vm.app).dest().path) { p -> vm.prefs.update { it.copy(nearDir = p) } } })
-                if (s.trusted.isNotEmpty()) SettingRow(Icons.Outlined.VerifiedUser, stringResource(R.string.near_trusted), s.trusted.size.toString(), sub = s.trusted.joinToString(", ") { it.substringAfter('|') }, onClick = { vm.dialog = Dialog.Confirm(R.string.near_trusted, forget, R.string.near_forget) { vm.prefs.update { it.copy(trusted = emptyList()) } } })
+                ModernSettingRow(Icons.Outlined.Sensors, stringResource(R.string.near_always), sub = stringResource(R.string.near_always_sub), onClick = { vm.prefs.update { it.copy(nearAlways = !it.nearAlways) }; if (vm.prefs.value.nearAlways) com.armageddon.yonetici.ops.NearbyService.start(vm.app) }) { Toggle(s.nearAlways) }
+                ModernSettingRow(Icons.Outlined.FolderOpen, stringResource(R.string.save_place), sub = vm.placeName(com.armageddon.yonetici.ops.AppHost(vm.app).dest().path), onClick = { vm.choosePlace(R.string.save_place, R.string.near_save_here, "Download", com.armageddon.yonetici.ops.AppHost(vm.app).dest().path) { p -> vm.prefs.update { it.copy(nearDir = p) } } })
+                if (s.trusted.isNotEmpty()) ModernSettingRow(Icons.Outlined.VerifiedUser, stringResource(R.string.near_trusted), s.trusted.size.toString(), sub = s.trusted.joinToString(", ") { it.substringAfter('|') }, onClick = { vm.dialog = Dialog.Confirm(R.string.near_trusted, forget, R.string.near_forget) { vm.prefs.update { it.copy(trusted = emptyList()) } } })
             }
             Group(stringResource(R.string.backups)) {
-                SettingRow(Icons.Outlined.FolderZip, stringResource(R.string.backup_place), sub = s.backupDir.ifEmpty { null }?.let { vm.placeName(it) } ?: stringResource(R.string.backup_unset), onClick = { vm.pickBackupDir() })
-                SettingRow(Icons.Outlined.AutoDelete, stringResource(R.string.backup_last), sub = stringResource(R.string.backup_last_sub), onClick = { vm.prefs.update { it.copy(backupLast = !it.backupLast) } }) { Toggle(s.backupLast) }
+                ModernSettingRow(Icons.Outlined.FolderZip, stringResource(R.string.backup_place), sub = s.backupDir.ifEmpty { null }?.let { vm.placeName(it) } ?: stringResource(R.string.backup_unset), onClick = { vm.pickBackupDir() })
+                ModernSettingRow(Icons.Outlined.AutoDelete, stringResource(R.string.backup_last), sub = stringResource(R.string.backup_last_sub), onClick = { vm.prefs.update { it.copy(backupLast = !it.backupLast) } }) { Toggle(s.backupLast) }
             }
             Group(stringResource(R.string.security)) {
                 val title = stringResource(R.string.app_lock); val need = stringResource(R.string.need_screen_lock)
-                SettingRow(Icons.Outlined.Lock, title, sub = stringResource(R.string.app_lock_sub), onClick = {
+                ModernSettingRow(Icons.Outlined.Lock, title, sub = stringResource(R.string.app_lock_sub), onClick = {
                     if (!Bio.canLock(c)) vm.ops.say(need) else Bio.lock(c, title) { vm.prefs.update { it.copy(appLock = !it.appLock) } }
                 }) { Toggle(s.appLock) }
                 if (vm.vault.exists) {
                     val first = stringResource(R.string.unlock_first); val ft = stringResource(R.string.vault_finger); val cancel = stringResource(R.string.cancel); val none = stringResource(R.string.no_finger)
-                    if (!LocalTv.current) SettingRow(Icons.Outlined.Fingerprint, ft, onClick = {
+                    if (!LocalTv.current) ModernSettingRow(Icons.Outlined.Fingerprint, ft, onClick = {
                         when {
                             bioOn -> { vm.vault.bioRemove(); bioOn = false }
                             !vm.vaultOpen -> vm.ops.say(first)
@@ -142,16 +175,16 @@ fun SettingsScreen(vm: Vm) {
                             else -> runCatching { Bio.crypto(c, ft, cancel, vm.vault.bioEnrollCipher()) { ok -> runCatching { vm.vault.bioEnroll(ok); bioOn = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) } } }.onFailure { vm.ops.say(none) }
                         }
                     }) { Toggle(bioOn) }
-                    SettingRow(Icons.Outlined.Password, stringResource(R.string.change_pin), onClick = { if (vm.vaultOpen) newPin = true else vm.ops.say(first) })
+                    ModernSettingRow(Icons.Outlined.Password, stringResource(R.string.change_pin), onClick = { if (vm.vaultOpen) newPin = true else vm.ops.say(first) })
                 }
             }
             Group(stringResource(R.string.other)) {
-                SettingRow(Icons.Outlined.Dns, stringResource(R.string.network), sub = stringResource(R.string.network_sub), onClick = { vm.open(Screen.Network) })
+                ModernSettingRow(Icons.Outlined.Dns, stringResource(R.string.network), sub = stringResource(R.string.network_sub), onClick = { vm.open(Screen.Network) })
                 if (vm.app.updater.allowed) {
-                    SettingRow(Icons.Outlined.Notifications, stringResource(R.string.update_auto), sub = stringResource(R.string.update_auto_sub), onClick = { vm.prefs.update { it.copy(updates = !it.updates) }; vm.app.updater.schedule() }) { Toggle(s.updates) }
-                    SettingRow(Icons.Outlined.SystemUpdate, stringResource(R.string.update_check), if (checking) "…" else "v" + BuildConfig.VERSION_NAME, onClick = { if (!checking) { checking = true; scope.launch { runCatching { withContext(Dispatchers.IO) { vm.app.updater.check() } }.onSuccess { if (it == null) vm.ops.say(latest) else vm.updateOpen = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; checking = false } } })
+                    ModernSettingRow(Icons.Outlined.Notifications, stringResource(R.string.update_auto), sub = stringResource(if (BuildConfig.TEST_CHANNEL) R.string.test_update_auto_sub else R.string.update_auto_sub), onClick = { vm.prefs.update { it.copy(updates = !it.updates) }; vm.app.updater.schedule() }) { Toggle(s.updates) }
+                    ModernSettingRow(Icons.Outlined.SystemUpdate, stringResource(R.string.update_check), if (checking) "…" else "v" + BuildConfig.VERSION_NAME, onClick = { if (!checking) { checking = true; scope.launch { runCatching { withContext(Dispatchers.IO) { vm.app.updater.check() } }.onSuccess { if (it == null) vm.ops.say(latest) else vm.updateOpen = true }.onFailure { vm.ops.say(vm.ops.errorText(it)) }; checking = false } } })
                 }
-                SettingRow(Icons.Outlined.Info, stringResource(R.string.about), onClick = { vm.open(Screen.About) })
+                ModernSettingRow(Icons.Outlined.Info, stringResource(R.string.about), onClick = { vm.open(Screen.About) })
             }
         }
     }

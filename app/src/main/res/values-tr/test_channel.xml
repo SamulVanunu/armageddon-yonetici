@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="test_update_channel">TEST güncelleme kanalı</string>
+    <string name="test_update_auto_sub">Yalnız TEST sürümlerini denetler. Kararlı sürüm ayrı kalır.</string>
+</resources>

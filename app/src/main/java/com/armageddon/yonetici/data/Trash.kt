@@ -8,7 +8,7 @@ data class TrashEntry(val dir: File, val content: File, val originalPath: String
 
 /** Çöp kutusu silinen dosyayı aynı diskte gizli klasöre taşır, bu yüzden silme ve geri alma anında olur. */
 object Trash {
-    const val DIR = ".armageddon_trash"
+    val DIR = if (com.armageddon.yonetici.BuildConfig.TEST_CHANNEL) ".armageddon_test_trash" else ".armageddon_trash"
 
     fun isManagedFolder(name: String): Boolean = name == DIR || (name.startsWith(".armageddon_") && name.endsWith("_trash"))
 

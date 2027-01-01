@@ -1,0 +1,75 @@
+name: Publish isolated TEST prerelease
+on:
+  push:
+    tags: ['test-*']
+permissions:
+  contents: write
+concurrency:
+  group: armageddon-test-release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Validate TEST tag and monotonic code (never use stable tags)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^test-([0-9]+)-([0-9]+\.[0-9]+\.[0-9]+-test\.[0-9]+)$ ]]
+          CODE=${BASH_REMATCH[1]}
+          VERSION=${BASH_REMATCH[2]}
+          [[ "$CODE" =~ ^[1-9][0-9]{1,8}$ ]] && (( CODE >= 11 ))
+          HIGHEST=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.prerelease and (.draft|not)) | .tag_name | select(test("^test-[0-9]+-")) | split("-")[1] | tonumber' | sort -n | tail -1)
+          (( CODE > ${HIGHEST:-0} ))
+          echo "CODE=$CODE" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+      - name: Restore separate TEST key (fail closed)
+        env:
+          TEST_KEYSTORE_B64: ${{ secrets.TEST_KEYSTORE_B64 }}
+          TEST_STORE_PASSWORD: ${{ secrets.TEST_STORE_PASSWORD }}
+          TEST_KEY_ALIAS: ${{ secrets.TEST_KEY_ALIAS }}
+          TEST_KEY_PASSWORD: ${{ secrets.TEST_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$TEST_KEYSTORE_B64" && -n "$TEST_STORE_PASSWORD" && -n "$TEST_KEY_ALIAS" && -n "$TEST_KEY_PASSWORD" ]]
+          printf '%s' "$TEST_KEYSTORE_B64" | base64 -d > test-signing.jks
+          [[ -s test-signing.jks ]]
+          printf '%s\n' "storeFile=test-signing.jks" "storePassword=$TEST_STORE_PASSWORD" "keyAlias=$TEST_KEY_ALIAS" "keyPassword=$TEST_KEY_PASSWORD" > test-keystore.properties
+      - name: Test and build isolated release
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew :app:testDebugUnitTest
+          ./gradlew :app:assembleRelease -PtestChannel=true -PtestVersionCode="$CODE" -PtestVersionName="$VERSION" -x lintVitalAnalyzeRelease -x lintVitalReportRelease -x lintVitalRelease
+      - name: Verify APK and pinned TEST certificate
+        env:
+          TEST_CERT_SHA256: ${{ vars.TEST_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          [[ "$TEST_CERT_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          APK=app/build/outputs/apk/release/app-release.apk
+          "${BT}aapt" dump badging "$APK" | grep -F "package: name='com.armageddon.yonetici.test' versionCode='$CODE' versionName='$VERSION'"
+          "${BT}apksigner" verify --verbose --print-certs "$APK" > signature.txt
+          ACTUAL=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' signature.txt)
+          [[ "${ACTUAL,,}" == "${TEST_CERT_SHA256,,}" ]]
+          [[ "${ACTUAL,,}" != "0db2e5875245bced472cdfcb4a7cc10ce05c743572034ccafa4edfbac7cab48f" ]]
+          cp "$APK" Armageddon-Yonetici-TEST.apk
+          sha256sum Armageddon-Yonetici-TEST.apk > SHA256SUMS
+      - name: Clear signing files
+        if: always()
+        run: rm -f test-signing.jks test-keystore.properties
+      - name: Publish only TEST prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease --latest=false \
+            --title "ARMAGEDDON Yönetici TEST $VERSION" \
+            --notes-file docs/test-channel-notes.md \
+            Armageddon-Yonetici-TEST.apk SHA256SUMS

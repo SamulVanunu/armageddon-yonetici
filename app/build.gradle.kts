@@ -7,8 +7,13 @@ plugins {
 }
 
 // İmza bilgileri keystore.properties dosyasından okunur. Bu dosya kaynak koda eklenmez.
+// TEST dalı APK'sı farklı paket, sürüm numarası ve ayrı imza kullanır.
+val testChannel = providers.gradleProperty("testChannel").orNull == "true"
+val testVersionCode = providers.gradleProperty("testVersionCode").orNull?.toIntOrNull() ?: 11
+val testVersionName = providers.gradleProperty("testVersionName").orNull ?: "1.3.3-test.2"
+require(!testChannel || (testVersionCode >= 11 && Regex("[0-9]+\\.[0-9]+\\.[0-9]+-test\\.[0-9]+").matches(testVersionName)))
 val signing = Properties().apply {
-    val f = rootProject.file("keystore.properties")
+    val f = rootProject.file(if (testChannel) "test-keystore.properties" else "keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
@@ -17,15 +22,17 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.armageddon.yonetici"
+        applicationId = if (testChannel) "com.armageddon.yonetici.test" else "com.armageddon.yonetici"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.3.3"
+        versionCode = if (testChannel) testVersionCode else 10
+        versionName = if (testChannel) testVersionName else "1.3.3"
+        buildConfigField("boolean", "TEST_CHANNEL", testChannel.toString())
+        manifestPlaceholders["launcherLabel"] = if (testChannel) "ARMAGEDDON Yönetici TEST" else "@string/app_name"
         // Bulut geçici olarak kapalı. Ortamda tanımlı olsa bile APK içine kimlik ekleme.
         listOf("DROPBOX_KEY", "ONEDRIVE_ID", "BOX_ID", "BOX_SECRET").forEach { buildConfigField("String", it, "\"\"") }
         buildConfigField("boolean", "GOOGLE_DRIVE", "false")
-        buildConfigField("String", "UPDATE_URL", "\"" + ((findProperty("guncellemeAdresi") as String?) ?: "https://api.github.com/repos/SamulVanunu/armageddon-yonetici/releases/latest") + "\"")
+        buildConfigField("String", "UPDATE_URL", "\"" + (if (testChannel) "https://api.github.com/repos/SamulVanunu/armageddon-yonetici/releases?per_page=100" else ((findProperty("guncellemeAdresi") as String?) ?: "https://api.github.com/repos/SamulVanunu/armageddon-yonetici/releases/latest")) + "\"")
     }
     androidResources { localeFilters += listOf("en", "tr") }
 
