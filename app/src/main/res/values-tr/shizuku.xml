@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shizuku_access">Gelişmiş erişim (Shizuku)</string>
+    <string name="shizuku_ready">Shizuku isteğe bağlıdır. Gelişmiş erişim için bağlantı kurabilirsin.</string>
+    <string name="shizuku_explanation">Shizuku uygulamasını başlat ve erişime izin ver. Paylaşılan Android/data ve Android/obb klasörlerini gez, seçtiğin dosyayı belirlediğin konuma kopyala. Bu önizleme kaynak dosyaları değiştirmez.</string>
+    <string name="shizuku_connect">Shizuku bağlantısı kur</string>
+    <string name="shizuku_connected">Bağlandı • okuma ve kopyalama</string>
+    <string name="shizuku_connecting">Bağlanıyor…</string>
+    <string name="shizuku_stopped">Shizuku 13 veya üzeri çalışıyor olmalı. Başlatıp yeniden bağlan.</string>
+    <string name="shizuku_denied">İzin verilmedi. Shizuku içinden izni değiştirebilirsin.</string>
+    <string name="shizuku_error">Erişim sağlanamadı veya klasör önizleme için çok büyük. Yeniden bağlan veya başka klasör dene.</string>
+    <string name="shizuku_copied">Dosya kopyalandı.</string>
+    <string name="shizuku_copy_error">Kopyalama başarısız; hedefte eksik dosya kalmış olabilir.</string>
+</resources>

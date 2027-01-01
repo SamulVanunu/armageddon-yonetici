@@ -36,6 +36,7 @@
     <uses-feature android:name="android.hardware.fingerprint" android:required="false" />
 
     <queries>
+        <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.miui.gallery" />
         <package android:name="com.armageddon.play" />
         <!-- Telefondaki Drive, OneDrive ve Dropbox dosyalarını seçtiren Android ekranı var mı -->
@@ -96,6 +97,14 @@
         <service android:name="androidx.appcompat.app.AppLocalesMetadataHolderService" android:enabled="false" android:exported="false">
             <meta-data android:name="autoStoreLocales" android:value="true" />
         </service>
+
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.files" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/file_paths" />

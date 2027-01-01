@@ -30,6 +30,11 @@ import kotlinx.coroutines.withContext
 /** Never translate a document grant into a raw file path. Only read through the provider. */
 @Composable
 internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: () -> Unit) {
+    var advanced by remember { mutableStateOf(false) }
+    if (advanced) {
+        ShizukuFolder(relative) { advanced = false }
+        return
+    }
     val context = LocalContext.current
     val cr = context.contentResolver
     val picker = rememberDocPicker(vm)
@@ -116,6 +121,11 @@ internal fun RestrictedFolder(vm: Vm, relative: String, volumeId: String, exit: 
                             message = 0
                             runCatching { select.launch(null) }.onFailure { message = R.string.restricted_missing }
                         })
+                    }
+                    if (volumeId == "primary") item {
+                        OutlinedButton(onClick = { advanced = true }, modifier = Modifier.tvRing()) {
+                            Text(stringResource(R.string.shizuku_access))
+                        }
                     }
                     if (showObbInstallerOption(relative, Build.VERSION.SDK_INT, installerGranted)) {
                         item {

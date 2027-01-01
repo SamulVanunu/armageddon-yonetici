@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shizuku_access">Advanced access (Shizuku)</string>
+    <string name="shizuku_ready">Shizuku is optional. Connect only if you want advanced access.</string>
+    <string name="shizuku_explanation">Start Shizuku separately and approve access. Browse shared Android/data and Android/obb, and copy a selected file to a location you choose. This preview does not modify source files.</string>
+    <string name="shizuku_connect">Connect to Shizuku</string>
+    <string name="shizuku_connected">Connected • read and copy</string>
+    <string name="shizuku_connecting">Connecting…</string>
+    <string name="shizuku_stopped">Shizuku 13 or newer must be running. Start it and reconnect.</string>
+    <string name="shizuku_denied">Permission denied. You can change the permission in Shizuku.</string>
+    <string name="shizuku_error">Access unavailable, or the folder is too large for this preview. Reconnect or try another folder.</string>
+    <string name="shizuku_copied">File copied.</string>
+    <string name="shizuku_copy_error">Copy failed; the destination may contain an incomplete file.</string>
+</resources>
