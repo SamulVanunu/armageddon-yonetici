@@ -1,0 +1,17 @@
+<resources>
+    <string name="por_title">Görsel sayfa sıralama</string>
+    <string name="por_error">PDF önizlemesi açılamadı. Dosyayı, izni veya parolayı kontrol et.</string>
+    <string name="por_retry">Tekrar dene</string>
+    <string name="por_summary">Kaynakta %1$d sayfa · %2$d seçildi</string>
+    <string name="por_large">Büyük belge: en fazla %1$d sayfa seçmek için aralık veya sayfa numarası gir. Yalnızca seçilen sayfalar önizlenir.</string>
+    <string name="por_apply_range">Sayfa seçimini uygula</string>
+    <string name="por_invalid">Sayfa sınırı içinde en az bir geçerli sayfa seç.</string>
+    <string name="por_drag_hint">Tutamağa basılı tutup sürükle veya yukarı/aşağı tuşlarını kullan. Sayfaları tek tek kaldırabilirsin; en az biri kalmalı.</string>
+    <string name="por_use_order">Bu sıralamayı kullan</string>
+    <string name="por_position">%1$d. Sayfa %2$d</string>
+    <string name="por_drag_page">%1$d. sayfayı sürükle</string>
+    <string name="por_up">%1$d. sayfayı yukarı taşı</string>
+    <string name="por_down">%1$d. sayfayı aşağı taşı</string>
+    <string name="por_delete">%1$d. sayfayı kaldır</string>
+    <string name="por_thumb_error">Sayfa önizlemesi açılamadı</string>
+</resources>

@@ -528,6 +528,7 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOri
     var documents by remember { mutableStateOf(emptyList<Uri>()) }
     var photos by remember { mutableStateOf(emptyList<Uri>()) }
     var order by remember { mutableStateOf("") }
+    var visualOrder by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf("") }
     var inputText by remember { mutableStateOf("") }
     var knownPassword by remember { mutableStateOf("") }
@@ -555,7 +556,9 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOri
     }
 
     val choosePdfs = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
-        documents = (documents + it).distinct().take(PdfWork.MAX_PAGES - if (initial != null) 1 else 0)
+        val updated = (documents + it).distinct().take(PdfWork.MAX_PAGES - if (initial != null) 1 else 0)
+        if (updated != documents) order = "" // Global page numbers belong to the previous source order.
+        documents = updated
         outcome = null; errorText = null
     }
     val choosePhotos = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
@@ -579,7 +582,10 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOri
     }
 
     fun replaceSelection(list: List<Uri>) {
-        if (photoMode) photos = list else documents = list
+        if (photoMode) photos = list else {
+            if (documents != list) order = ""
+            documents = list
+        }
         outcome = null
     }
     fun moveSelected(index: Int, delta: Int) {
@@ -698,6 +704,9 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOri
                         OutlinedTextField(order, { order = it.take(3000) }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.pdf_page_order)) }, placeholder = { Text("3,1,2:90,4-6") }, singleLine = true)
                         Text(stringResource(R.string.pdf_page_order_hint), color = ak.dim, style = MaterialTheme.typography.bodySmall)
+                        TextButton({ visualOrder = true }, enabled = !busy && (initial != null || documents.isNotEmpty())) {
+                            Text(stringResource(R.string.por_title))
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(stringResource(R.string.pdf_rotate))
                             TextButton({ rotate = (rotate + 90) % 360 }, enabled = !busy) { Text("$rotate° ↻") }
@@ -750,6 +759,9 @@ private fun PdfToolsDialogInternal(initial: File?, initialPageCount: Int?, onOri
             }
         }
     }
+    if (visualOrder) PdfPageOrderDialog(initial, documents, order, { selection ->
+        order = selection; outcome = null; errorText = null; visualOrder = false
+    }, { visualOrder = false })
 
 }
 
