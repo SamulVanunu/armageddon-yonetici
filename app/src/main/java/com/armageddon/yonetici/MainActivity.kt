@@ -212,7 +212,7 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                 is Screen.BatchRename -> BatchRenameScreen(vm, s.items, { vm.back() })
                 Screen.OperationHistory -> OperationHistoryScreen(vm)
                 Screen.Search -> SearchScreen(vm)
-                is Screen.Files -> FilesScreen(vm, categoryName(s.cat), s.cat, s.cat != com.armageddon.yonetici.data.Category.LARGE, null) { vm.app.media.query(s.cat) }
+                is Screen.Files -> FilesScreen(vm, categoryName(s.cat), s.cat, s.cat != com.armageddon.yonetici.data.Category.LARGE, null) { vm.app.media.queryVisible(s.cat) }
                 Screen.Favorites -> FilesScreen(vm, stringResource(R.string.favorites), "fav", false, stringResource(R.string.favorites_empty)) { vm.prefs.value.favorites.map { java.io.File(it) }.filter { it.exists() }.map { FileItem.from(it) } }
                 Screen.TrashBin -> TrashScreen(vm)
                 Screen.Duplicates -> DuplicatesScreen(vm)
@@ -240,8 +240,9 @@ fun Root(vm: Vm, onGrant: () -> Unit, onLongOp: () -> Unit, onMediaOnly: (() -> 
                 op?.let { o ->
                     // Anlık işlemlerde pencere yanıp sönmesin.
                     var show by remember(o.title) { mutableStateOf(false) }
-                    LaunchedEffect(o.title) { kotlinx.coroutines.delay(400); show = true; onLongOp() }
-                    if (show) Card(Modifier.fillMaxWidth()) {
+                    LaunchedEffect(o.title) { kotlinx.coroutines.delay(if (o.title == R.string.op_backup) 120 else 400); show = true; onLongOp() }
+                    if (show && o.title == R.string.op_backup) BackupProgressCard(o) { vm.ops.cancel() }
+                    else if (show) Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 14.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(stringResource(o.title), Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

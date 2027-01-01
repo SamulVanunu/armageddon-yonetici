@@ -4,6 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -225,19 +232,19 @@ fun DualPaneScreen(vm: Vm, initial: String) {
         BoxWithConstraints(Modifier.weight(1f)) {
             if (maxWidth >= 600.dp || LocalTv.current) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DualPane(vm, left, right, roots, busy != null, { left = it }, Modifier.weight(1f))
-                    DualPane(vm, right, left, roots, busy != null, { right = it }, Modifier.weight(1f))
+                    DualPane(vm, left, right, roots, busy != null, 1, { left = it }, Modifier.weight(1f))
+                    DualPane(vm, right, left, roots, busy != null, 2, { right = it }, Modifier.weight(1f))
                 }
             } else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                DualPane(vm, left, right, roots, busy != null, { left = it }, Modifier.weight(1f))
-                DualPane(vm, right, left, roots, busy != null, { right = it }, Modifier.weight(1f))
+                DualPane(vm, left, right, roots, busy != null, 1, { left = it }, Modifier.weight(1f))
+                DualPane(vm, right, left, roots, busy != null, 2, { right = it }, Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun DualPane(vm: Vm, path: String, other: String, roots: List<String>, busy: Boolean, navigate: (String) -> Unit, modifier: Modifier) {
+private fun DualPane(vm: Vm, path: String, other: String, roots: List<String>, busy: Boolean, panelNumber: Int, navigate: (String) -> Unit, modifier: Modifier) {
     val version by vm.ops.version.collectAsState()
     val prefs by vm.prefs.state.collectAsState()
     var selected by remember(path) { mutableStateOf<Set<String>>(emptySet()) }
@@ -261,40 +268,68 @@ private fun DualPane(vm: Vm, path: String, other: String, roots: List<String>, b
         selected = emptySet()
         vm.paste(other)
     }
-    Column(modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(12.dp)).background(ak.card).padding(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    val paneShape = RoundedCornerShape(14.dp)
+    Column(modifier.fillMaxSize().padding(4.dp).clip(paneShape).background(ak.card)
+        .border(1.dp, if (chosen.isNotEmpty()) ak.blue.copy(alpha = .65f) else ak.line, paneShape).padding(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(start = 6.dp)) {
+                Text(stringResource(R.string.fui2_pane_number, panelNumber), color = if (chosen.isNotEmpty()) ak.blueText else ak.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(vm.placeName(path), color = ak.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+            }
             Box {
-                TextBtn(stringResource(R.string.change_disk), { disks = true })
+                Ic(Icons.Outlined.Storage, stringResource(R.string.change_disk), { disks = true })
                 DropdownMenu(disks, { disks = false }) { roots.forEach { root -> DropdownMenuItem(text = { Text(vm.placeName(root)) }, onClick = { disks = false; navigate(root) }) } }
             }
-            Spacer(Modifier.weight(1f))
             val parent = File(path).parent
-            TextBtn(stringResource(R.string.ft_dual_parent), { if (parent != null && paneDirectory(parent, roots)) navigate(parent) })
+            val upAllowed = parent != null && roots.any { path.startsWith(it.trimEnd('/') + "/") }
+            Ic(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.ft_dual_parent), { if (upAllowed && parent != null && paneDirectory(parent, roots)) navigate(parent) }, enabled = upAllowed)
         }
-        Text(vm.placeName(path), color = ak.text, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.padding(horizontal = 6.dp))
-        if (current == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else if (files.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(stringResource(if (current.second == null) R.string.cannot_open_folder else R.string.empty_folder), color = ak.dim)
-        } else LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+        HorizontalDivider(Modifier.padding(vertical = 3.dp), color = ak.line)
+        if (current == null) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                Text(stringResource(R.string.fui2_files_loading), color = ak.dim, fontSize = 12.sp)
+            }
+        } else if (files.isEmpty()) Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Text(stringResource(if (current.second == null) R.string.cannot_open_folder else R.string.empty_folder), color = ak.dim, modifier = Modifier.padding(8.dp))
+        } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             items(files, key = { it.path }) { item ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                val checked = item.path in selected
+                val rowShape = RoundedCornerShape(10.dp)
+                Row(Modifier.fillMaxWidth().clip(rowShape).background(if (checked) ak.blue.copy(alpha = if (ak.dark) .19f else .11f) else Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
                     val selectionLabel = stringResource(R.string.ft_dual_select_file, item.name)
-                    Checkbox(item.path in selected, { checked -> selected = if (checked) selected + item.path else selected - item.path }, modifier = Modifier.semantics { contentDescription = selectionLabel }, enabled = !busy)
-                    Row(Modifier.weight(1f).tvRing(RoundedCornerShape(8.dp)).clickable {
+                    Checkbox(checked, { on -> selected = if (on) selected + item.path else selected - item.path }, modifier = Modifier.semantics { contentDescription = selectionLabel }, enabled = !busy)
+                    Row(Modifier.weight(1f).tvRing(rowShape).clickable {
                         if (item.isDir) {
                             if (paneDirectory(item.path, roots)) navigate(item.path) else vm.ops.say(vm.app.loc.getString(R.string.cannot_open_folder))
                         } else menu.open(item, files)
-                    }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FileIcon(item.name, item.isDir, item.path, 30.dp)
-                        Text(item.name, Modifier.padding(start = 8.dp), color = ak.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }.padding(vertical = 8.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FileIcon(item.name, item.isDir, item.path, 29.dp)
+                        Text(item.name, Modifier.padding(start = 8.dp), color = ak.text, fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
         }
-        Text(stringResource(R.string.n_selected, chosen.size), fontSize = 13.sp, color = ak.dim)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Button({ move(false) }, Modifier.weight(1f), enabled = canTransfer) { Text(stringResource(R.string.ft_dual_copy), fontSize = 12.sp, maxLines = 2) }
-            Button({ move(true) }, Modifier.weight(1f), enabled = canTransfer) { Text(stringResource(R.string.ft_dual_move), fontSize = 12.sp, maxLines = 2) }
+        HorizontalDivider(Modifier.padding(vertical = 3.dp), color = ak.line)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.n_selected, chosen.size), fontSize = 13.sp, color = if (chosen.isNotEmpty()) ak.blueText else ak.dim, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            if (chosen.isNotEmpty() && !busy) Text(stringResource(R.string.select_none), color = ak.blueText, fontSize = 12.sp,
+                modifier = Modifier.tvRing(RoundedCornerShape(8.dp)).clickable(role = androidx.compose.ui.semantics.Role.Button) { selected = emptySet() }.heightIn(min = 48.dp).padding(horizontal = 7.dp, vertical = 12.dp))
+        }
+        Text(stringResource(R.string.fui2_pane_destination, vm.placeName(other)), fontSize = 11.sp, color = ak.dim, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+        val buttonShape = RoundedCornerShape(12.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Button({ move(false) }, Modifier.weight(1f).tvRing(buttonShape), enabled = canTransfer, shape = buttonShape,
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 7.dp)) {
+                Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp))
+                Text(stringResource(R.string.ft_dual_copy), fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(start = 4.dp))
+            }
+            OutlinedButton({ move(true) }, Modifier.weight(1f).tvRing(buttonShape), enabled = canTransfer, shape = buttonShape,
+                contentPadding = PaddingValues(horizontal = 5.dp, vertical = 7.dp)) {
+                Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null, Modifier.size(16.dp))
+                Text(stringResource(R.string.ft_dual_move), fontSize = 12.sp, maxLines = 2, modifier = Modifier.padding(start = 4.dp))
+            }
         }
     }
 }

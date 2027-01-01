@@ -49,7 +49,7 @@ object Backup {
         if (!Disk.mkdirs(dir)) throw IOException(dir.path)
         FileOps.ensureSpace(dir, a.apkSize)
         val out = FileOps.freeName(dir, want.name)
-        if (a.splits.isEmpty()) { FileOps.copyFile(File(a.apkPath), out, p); p.current = a.label; return out }
+        if (a.splits.isEmpty()) { FileOps.copyFile(File(a.apkPath), out, p, a.label); return out }
         val tmp = File(dir, ".${System.nanoTime()}.part")
         try {
             val o = Disk.output(tmp)
@@ -64,6 +64,7 @@ object Backup {
                 }
                 z.finish(); z.flush(); Disk.sync(o)
             }
+            p.check()
             if (!Disk.rename(tmp, out)) throw IOException(out.path)
             p.touched += out.path
             return out
@@ -79,7 +80,9 @@ object Backup {
     fun dropOlder(a: AppInfo, dir: File, keep: File, p: Progress, info: (File) -> BackupInfo?) {
         val head = fileName(a).substringBeforeLast('.').removeSuffix(a.version.trim()).trim()
         dir.listFiles().orEmpty().filter { it.isFile && it != keep && it.name.startsWith(head) && extOf(it.name) in setOf("apk", "apks") }.forEach { f ->
+            p.check()
             val i = info(f) ?: return@forEach
+            p.check()
             if (i.pkg == a.pkg && i.code < a.code && Disk.delete(f)) p.touched += f.path
         }
     }

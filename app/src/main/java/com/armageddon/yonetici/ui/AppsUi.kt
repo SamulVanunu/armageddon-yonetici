@@ -45,6 +45,10 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.height
+import com.armageddon.yonetici.ops.OpState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -120,6 +124,8 @@ fun AppsScreen(vm: Vm) {
     val c = LocalContext.current
     val tv = LocalTv.current
     val version by vm.ops.version.collectAsState()
+    val operation by vm.ops.state.collectAsState()
+    val backupRunning = operation?.title == R.string.op_backup
     var usage by remember { mutableStateOf(Apps.hasUsageAccess(c)) }
     LaunchedEffect(version) { usage = Apps.hasUsageAccess(c) }
     val apps by produceState<List<AppInfo>?>(null, version) { value = withContext(Dispatchers.IO) { Apps.list(c) } }
@@ -136,7 +142,7 @@ fun AppsScreen(vm: Vm) {
         val f = if (k.isEmpty()) base else base.filter { foldText(it.label).contains(k) || it.pkg.contains(k, true) }
         when (sort) { 1 -> f.sortedByDescending { it.apkSize }; 2 -> f.sortedByDescending { it.updated }; else -> f }
     }
-    sheet?.let { app -> AppSheet(vm, app, usage) { sheet = null } }
+    sheet?.let { app -> AppSheet(vm, app, usage, backupRunning) { sheet = null } }
     val first = remember { FocusRequester() }
     val target = shown.firstOrNull()?.pkg
     LaunchedEffect(tv, target, vm.pickingApps) { if (tv && target != null && vm.pickedApps.isEmpty()) { repeat(10) { kotlinx.coroutines.delay(50); if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } } }
@@ -186,7 +192,10 @@ fun AppsScreen(vm: Vm) {
                             }
                         }
                     }
-                    if (!vm.pickingApps && shown.isNotEmpty()) item(key = "backup") { Wide(Icons.Outlined.Archive, stringResource(R.string.backup_many)) { vm.pickingApps = true } }
+                    if (!vm.pickingApps && shown.isNotEmpty()) item(key = "backup") {
+                        if (backupRunning) Text(stringResource(R.string.fui2_backup_running), color = ak.blueText, fontWeight = FontWeight.Medium, modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp))
+                        else Wide(Icons.Outlined.Archive, stringResource(R.string.backup_many)) { vm.pickingApps = true }
+                    }
                     if (!vm.pickingApps && Build.VERSION.SDK_INT >= 30) item(key = "clear") {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(14.dp)).tvRing(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { if (!clearCaches(c)) vm.ops.say(fail) }.heightIn(min = 54.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.CleaningServices, null, Modifier.size(23.dp), tint = ak.blueText)
@@ -195,12 +204,12 @@ fun AppsScreen(vm: Vm) {
                     }
                     if (shown.isEmpty()) item { Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) { Text(stringResource(R.string.no_apps), color = ak.dim, fontSize = 16.sp) } }
                     items(shown, key = { it.pkg }) { app ->
-                        AppRow(app, usage, sizes, if (app.pkg == target) Modifier.focusRequester(first) else Modifier, if (vm.pickingApps) app.pkg in vm.pickedApps else null, { vm.pickingApps = true; vm.pickedApps[app.pkg] = app }) { if (!vm.pickingApps) sheet = app else if (vm.pickedApps.remove(app.pkg) == null) vm.pickedApps[app.pkg] = app }
+                        AppRow(app, usage, sizes, if (app.pkg == target) Modifier.focusRequester(first) else Modifier, if (vm.pickingApps) app.pkg in vm.pickedApps else null, { if (!backupRunning) { vm.pickingApps = true; vm.pickedApps[app.pkg] = app } }) { if (!vm.pickingApps) sheet = app else if (vm.pickedApps.remove(app.pkg) == null) vm.pickedApps[app.pkg] = app }
                     }
                 }
             }
         }
-        if (vm.pickingApps) ActionBar(size(vm.pickedApps.values.sumOf { it.apkSize }), stringResource(R.string.backup_go), { vm.back() }) { if (vm.pickedApps.isNotEmpty()) vm.backup(vm.pickedApps.values.sortedBy { it.label }) }
+        if (vm.pickingApps && !backupRunning) ActionBar(size(vm.pickedApps.values.sumOf { it.apkSize }), stringResource(R.string.backup_go), { vm.back() }) { if (vm.pickedApps.isNotEmpty()) vm.backup(vm.pickedApps.values.sortedBy { it.label }) }
     }
 }
 
@@ -234,7 +243,7 @@ private fun AppRow(app: AppInfo, usage: Boolean, sizes: androidx.compose.runtime
 }
 
 @Composable
-private fun AppSheet(vm: Vm, app: AppInfo, usage: Boolean, onClose: () -> Unit) {
+private fun AppSheet(vm: Vm, app: AppInfo, usage: Boolean, backupRunning: Boolean, onClose: () -> Unit) {
     val c = LocalContext.current
     val fail = stringResource(R.string.no_setting_screen)
     val noApp = stringResource(R.string.no_app)
@@ -258,7 +267,7 @@ private fun AppSheet(vm: Vm, app: AppInfo, usage: Boolean, onClose: () -> Unit) 
         if (app.launchable) AppAction(Icons.AutoMirrored.Outlined.OpenInNew, stringResource(R.string.app_open)) { onClose(); if (!launchApp(c, app.pkg)) vm.ops.say(noApp) }
         AppAction(Icons.Outlined.Info, stringResource(R.string.details), app.pkg) { details = true }
         AppAction(Icons.Outlined.Info, stringResource(R.string.app_info), stringResource(R.string.app_info_sub)) { onClose(); if (!appSettings(c, app.pkg)) vm.ops.say(fail) }
-        AppAction(Icons.Outlined.Archive, stringResource(R.string.backup_one), if (app.splits.isEmpty()) null else stringResource(R.string.backup_split)) { onClose(); vm.backup(listOf(app)) }
+        if (!backupRunning) AppAction(Icons.Outlined.Archive, stringResource(R.string.backup_one), if (app.splits.isEmpty()) null else stringResource(R.string.backup_split)) { onClose(); vm.backup(listOf(app)) }
         AppAction(Icons.Outlined.Share, stringResource(R.string.apk_share)) { onClose(); vm.shareApk(app) }
         AppAction(Icons.Outlined.Delete, stringResource(R.string.app_uninstall), tint = Danger) { onClose(); if (!uninstallApp(c, app.pkg)) vm.ops.say(fail) }
     }
@@ -272,5 +281,35 @@ private fun AppAction(icon: ImageVector, label: String, sub: String? = null, tin
     Column(Modifier.padding(start = 18.dp)) {
         Text(label, color = tint ?: ak.text, fontSize = 16.sp)
         if (sub != null) Text(sub, Modifier.padding(top = 1.dp), color = ak.dim, fontSize = 13.sp, lineHeight = 17.sp)
+    }
+}
+
+/** One source of truth: actual Ops progress. No fake percent or promise of immediate cancellation. */
+@Composable
+fun BackupProgressCard(operation: OpState, onCancel: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(ak.blue.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Archive, null, Modifier.size(23.dp), tint = ak.blueText)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(stringResource(R.string.op_backup), color = ak.text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (operation.cancelRequested) stringResource(R.string.fui2_backup_cancelling)
+                         else operation.name.ifBlank { stringResource(R.string.fui2_backup_preparing) },
+                        color = ak.dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                }
+                if (operation.total > 0) Text(percent(operation.fraction), color = ak.blueText, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            }
+            if (operation.total > 0) LinearProgressIndicator({ operation.fraction }, Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)), color = ak.blue, trackColor = ak.line)
+            else LinearProgressIndicator(Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(8.dp)), color = ak.blue, trackColor = ak.line)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (operation.total > 0) stringResource(R.string.fui2_backup_bytes, size(operation.done.coerceAtMost(operation.total)), size(operation.total))
+                    else stringResource(R.string.fui2_backup_preparing), color = ak.dim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                TextButton(onClick = onCancel, enabled = !operation.cancelRequested, modifier = Modifier.tvRing(RoundedCornerShape(10.dp))) {
+                    Text(stringResource(if (operation.cancelRequested) R.string.fui2_backup_cancelling else R.string.cancel), color = if (operation.cancelRequested) ak.dim else Danger, fontWeight = FontWeight.Medium)
+                }
+            }
+        }
     }
 }
