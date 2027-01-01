@@ -462,7 +462,7 @@ private fun PlayerTitle(st: PlayState, video: Boolean, modifier: Modifier = Modi
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(st.name.substringBeforeLast('.').ifEmpty { stringResource(R.string.now_playing) }, color = PlayerInk,
             fontSize = if (LocalTv.current) 19.sp else 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(type + queue + sleep, color = PlayerMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(type + queue + sleep, color = PlayerMuted, fontSize = if (LocalTv.current) 14.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -473,7 +473,7 @@ private fun PlayerProgress(st: PlayState, position: Long, compact: Boolean, onV:
     val frac = if (duration > 0) pos.toFloat() / duration else 0f
     val ready = if (duration > 0) st.buffered.coerceIn(0L, duration).toFloat() / duration else 0f
     @Composable fun time(n: Long, color: Color = PlayerMuted) {
-        Text(clock(n), color = color, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(clock(n), color = color, fontSize = if (LocalTv.current) 14.sp else 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium, maxLines = 1)
     }
     if (compact) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         time(pos, PlayerInk)
@@ -779,7 +779,7 @@ private fun BoxScope.Side(st: PlayState, act: PlayAct, s: Sheet, onNavigate: (Sh
             .border(1.dp, if (on) PlayerAccent else PlayerOutline, CircleShape), contentAlignment = Alignment.Center) {
             if (on) Icon(Icons.Rounded.Check, null, Modifier.size(16.dp), tint = Color.White)
         }
-        Text(text, Modifier.weight(1f), color = if (on) PlayerAccent else PlayerInk, fontSize = 15.sp,
+        Text(text, Modifier.weight(1f), color = if (on) PlayerAccent else PlayerInk, fontSize = if (tv) 17.sp else 15.sp,
             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
     @Composable fun action(text: String, enabled: Boolean = true, icon: ImageVector? = null, detail: String? = null, navigate: Boolean = false, onClick: () -> Unit) = Row(
@@ -790,8 +790,8 @@ private fun BoxScope.Side(st: PlayState, act: PlayAct, s: Sheet, onNavigate: (Sh
             Icon(icon, null, Modifier.size(18.dp), tint = PlayerAccent)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text, color = if (enabled) PlayerInk else PlayerInactive, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            detail?.let { Text(it, color = PlayerMuted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            Text(text, color = if (enabled) PlayerInk else PlayerInactive, fontSize = if (tv) 17.sp else 15.sp, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            detail?.let { Text(it, color = PlayerMuted, fontSize = if (tv) 14.sp else 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         if (navigate) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(20.dp), tint = PlayerMuted)
     }
@@ -799,12 +799,12 @@ private fun BoxScope.Side(st: PlayState, act: PlayAct, s: Sheet, onNavigate: (Sh
         Modifier.fillMaxWidth().padding(vertical = 2.dp).tvRing(rowShape).clip(rowShape).background(Color(0xFF192536))
             .toggleable(value = value, role = Role.Switch) { onClick() }.heightIn(min = 54.dp).padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(text, Modifier.weight(1f), color = PlayerInk, fontSize = 15.sp, lineHeight = 20.sp)
+        Text(text, Modifier.weight(1f), color = PlayerInk, fontSize = if (tv) 17.sp else 15.sp, lineHeight = 22.sp)
         Switch(value, onCheckedChange = null, colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = PlayerBlue))
     }
     @Composable fun section(text: String) {
         Text(text, Modifier.fillMaxWidth().padding(start = 8.dp, top = 12.dp, bottom = 4.dp),
-            color = PlayerAccent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            color = PlayerAccent, fontSize = if (tv) 14.sp else 12.sp, fontWeight = FontWeight.SemiBold)
     }
     fun options(value: PlayerOptions) { st.options = value.normalized(); act.saveOptions(st.options) }
     val heading = when (s) {
@@ -817,7 +817,7 @@ private fun BoxScope.Side(st: PlayState, act: PlayAct, s: Sheet, onNavigate: (Sh
         else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(Modifier.then(if (wide) Modifier.align(Alignment.CenterEnd).fillMaxHeight().width((conf.screenWidthDp * .58f).coerceAtMost(420f).dp)
         else Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = (conf.screenHeightDp * .78f).dp))
-        .playerChrome(shape, Color(0xFF101A29)).pointerInput(Unit) { detectTapGestures { } }.focusGroup()
+        .playerChrome(shape, Color(0xFF101A29)).statusBarsPadding().navigationBarsPadding().pointerInput(Unit) { detectTapGestures { } }.focusGroup()
         .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)) {
         if (!wide) Box(Modifier.align(Alignment.CenterHorizontally).padding(bottom = 2.dp).size(36.dp, 4.dp).clip(CircleShape).background(PlayerOutline))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -832,7 +832,7 @@ private fun BoxScope.Side(st: PlayState, act: PlayAct, s: Sheet, onNavigate: (Sh
         if (s == Sheet.LIST) LazyColumn(Modifier.weight(1f, fill = false), state = rememberLazyListState((st.index - 2).coerceAtLeast(0)),
             verticalArrangement = Arrangement.spacedBy(2.dp)) {
             itemsIndexed(st.names) { i, n -> row("${i + 1}. " + n.substringBeforeLast('.'), i == st.index) { act.jump(i); onClose() } }
-        } else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { when (s) {
+        } else Column(Modifier.weight(1f, fill = false).verticalScroll(key(s) { rememberScrollState() })) { when (s) {
             Sheet.SUBS -> {
                 row(stringResource(R.string.off), st.subs.none { it.on }) { act.sub(null); onClose() }
                 st.subs.forEach { t -> row(t.name, t.on) { act.sub(t); onClose() } }
@@ -965,7 +965,7 @@ fun AudioControls(st: PlayState, act: PlayAct) {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF182D48), Color(0xFF080E18))))) {
         if (panel == null) Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().then(if (tv) Modifier.padding(horizontal = 24.dp, vertical = 12.dp)
-                else Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 8.dp, vertical = 6.dp)), contentAlignment = Alignment.Center) {
+                else Modifier.statusBarsPadding().windowInsetsPadding(WindowInsets.displayCutout).padding(horizontal = 8.dp, vertical = 6.dp)), contentAlignment = Alignment.Center) {
                 Row(Modifier.widthIn(max = 1040.dp).fillMaxWidth().playerChrome().padding(horizontal = 4.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     PlayerIcon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back), act.back)
                     Text(stringResource(R.string.now_playing), Modifier.weight(1f).padding(start = 8.dp), color = PlayerInk, fontSize = if (tv) 19.sp else 17.sp, fontWeight = FontWeight.SemiBold)
@@ -973,7 +973,7 @@ fun AudioControls(st: PlayState, act: PlayAct) {
                 }
             }
             if (wide) {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (tv) 32.dp else 12.dp, vertical = 8.dp)) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding().padding(horizontal = if (tv) 32.dp else 12.dp, vertical = 8.dp)) {
                     val cover = minOf(maxWidth * .34f, maxHeight * .88f, 320.dp)
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (tv) 24.dp else 12.dp)) {
                         art(Modifier.size(cover))
