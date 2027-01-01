@@ -61,25 +61,47 @@ class PdfVectorTest {
         inFolder { folder ->
             val a = File(folder, "a.pdf"); val b = File(folder, "b.pdf"); val output = File(folder, "edited.pdf")
             fixture(a, "First", "Removed", "Third"); fixture(b, "Fourth")
-            val bytes = a.readBytes()
+            val aBytes = a.readBytes(); val bBytes = b.readBytes()
+            fun content(file: File, page: Int): ByteArray = PDDocument.load(file).use { d ->
+                d.getPage(page).contents.use { it.readBytes() }
+            }
+            val expectedStreams = listOf(content(b, 0), content(a, 2), content(a, 0))
+            val labels = listOf("Fourth", "Third", "First")
             PdfWork.save(context, listOf(a,b), emptyList(), output, false,
                 PdfWork.Options(PdfWork.Operation.COPY, "4,3:90,1"))
-            assertArrayEquals(bytes, a.readBytes())
+            assertArrayEquals("First input stays unchanged", aBytes, a.readBytes())
+            assertArrayEquals("Second input stays unchanged", bBytes, b.readBytes())
             assertEquals(setOf("a.pdf", "b.pdf", "edited.pdf"), folder.list()!!.toSet())
             PDDocument.load(output).use { d ->
                 assertEquals(3, d.numberOfPages)
-                assertEquals(90, d.getPage(1).rotation)
-                val text = PDFTextStripper().getText(d)
-                assertTrue(text.indexOf("Fourth") < text.indexOf("Third")); assertTrue(text.indexOf("Third") < text.indexOf("First"))
-                assertFalse(text.contains("Removed"))
-                for (p in d.pages) {
-                    val operators = p.contents.use { it.readBytes().toString(Charsets.US_ASCII) }
-                    assertTrue(operators.contains(" re")); assertTrue(operators.contains("Tj"))
-                    assertNotNull(p.resources.getFont(p.resources.fontNames.first()))
-                    assertFalse(p.resources.xObjectNames.iterator().hasNext())
+                assertEquals(listOf(0, 90, 0), d.pages.map { it.rotation })
+                // PDFBox unsorted extraction may break a rotated word across line breaks
+                // (e.g. "T\nhird"). The search engine deliberately sorts by position.
+                // Assert exact page text, not indexOf inequalities that can pass missing text.
+                val allText = PDFTextStripper().apply { sortByPosition = true }.getText(d)
+                assertEquals("Exact document text and order", labels,
+                    allText.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList())
+                assertFalse("Deleted page must not appear", allText.contains("Removed"))
+                for ((index, page) in d.pages.withIndex()) {
+                    val text = PDFTextStripper().apply {
+                        sortByPosition = true; startPage = index + 1; endPage = index + 1
+                    }.getText(d).trim()
+                    assertEquals("Selectable text on output page ${index + 1}", labels[index], text)
+                    val stream = page.contents.use { it.readBytes() }
+                    assertArrayEquals("Content operators unchanged on output page ${index + 1}", expectedStreams[index], stream)
+                    val operators = stream.toString(Charsets.US_ASCII)
+                    assertTrue("Vector path retained", operators.contains(" re"))
+                    assertTrue("Text operator retained", operators.contains("Tj"))
+                    assertNotNull("Referenced font retained", page.resources.getFont(page.resources.fontNames.first()))
+                    assertFalse("No raster replacement", page.resources.xObjectNames.iterator().hasNext())
                 }
             }
-            assertEquals(listOf(1), PdfVector.search(context, output, "Third").pages)
+            for ((index, label) in labels.withIndex()) {
+                val search = PdfVector.search(context, output, label)
+                assertTrue("Search completed for $label", search.complete)
+                assertEquals("Search finds $label on the correct page", listOf(index), search.pages)
+            }
+            assertTrue("Deleted text cannot be searched", PdfVector.search(context, output, "Removed").pages.isEmpty())
         }
     }
     @Test fun splitAndPasswordFailureKeepOriginalAndCleanOutput() = runBlocking {
