@@ -156,7 +156,7 @@ fun SelectionBar(vm: Vm) {
         RowActionItem(Icons.Outlined.ContentCopy, stringResource(R.string.copy), any, m) { vm.toClipboard(sel, false) }
         RowActionItem(Icons.AutoMirrored.Outlined.DriveFileMove, stringResource(R.string.move), any, m) { vm.toClipboard(sel, true) }
         RowActionItem(Icons.Outlined.Delete, stringResource(R.string.delete), any, m, Danger) { vm.delete(sel) }
-        RowActionItem(Icons.Outlined.Edit, stringResource(R.string.rename), any, m) { vm.dialog = if (sel.size == 1) Dialog.Rename(sel[0]) else Dialog.BatchRename(sel) }
+        RowActionItem(Icons.Outlined.Edit, stringResource(R.string.rename), any, m) { if (sel.size == 1) vm.dialog = Dialog.Rename(sel[0]) else vm.open(Screen.BatchRename(sel)) }
         Box(m) {
             RowActionItem(Icons.Rounded.MoreVert, stringResource(R.string.more), any, Modifier.fillMaxWidth()) { more = true }
             DropdownMenu(more, { more = false }) {

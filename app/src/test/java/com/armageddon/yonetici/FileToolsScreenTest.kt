@@ -49,7 +49,8 @@ class FileToolsScreenTest {
         val a = File(folder, "a.txt").apply { writeText("A") }
         val b = File(folder, "b.txt").apply { writeText("B") }
         var closed = false
-        rule.setContent { ArmageddonTheme(true) { BatchRenameDialog(vm, listOf(FileItem.from(a), FileItem.from(b))) { closed = true } } }
+        val items = listOf(FileItem.from(a), FileItem.from(b))
+        rule.setContent { ArmageddonTheme(true) { BatchRenameScreen(vm, items) { closed = true } } }
         until { rule.onAllNodesWithText("File-001.txt").fetchSemanticsNodes().isNotEmpty() }
         assertTrue(a.exists()); assertTrue(b.exists())
         rule.onNodeWithText("Kaydet").performClick()
