@@ -1,0 +1,5 @@
+<resources>
+    <string name="trash3_loading">Çöp kutusu kontrol ediliyor…</string>
+    <string name="trash3_unknown">Çöp kutusu içeriği ölçülemedi</string>
+    <string name="trash3_stats">%1$s dosya · toplam %2$s</string>
+</resources>

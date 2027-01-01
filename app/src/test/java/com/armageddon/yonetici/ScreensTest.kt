@@ -505,8 +505,23 @@ class ScreensTest {
         until { !g.exists() && vm.ops.state.value == null }; assertEquals(1, com.armageddon.yonetici.data.Trash.list(vm.roots).size)
     }
     @Test fun trashReminder() {
-        assertFalse(trashWorth(999_999_999, 0)); assertTrue(trashWorth(1_000_000_000, 0)); assertFalse(trashWorth(1_500_000_000, 1_000_000_000)); assertTrue(trashWorth(2_000_000_000, 1_000_000_000))
-        show { Box(Modifier.fillMaxSize()) { TrashRow(2_400_000_000, Modifier, {}, {}, {}) } }; shot("76_cop_karti")
+        val dir = File(root, "trash-fixture")
+        val entry = com.armageddon.yonetici.data.TrashEntry(dir, File(dir, "file.txt"), "/original/file.txt", 0, 12)
+        show { Box(Modifier.fillMaxSize()) { TrashRow(com.armageddon.yonetici.data.TrashStats.Ready(listOf(entry), 1, 12), Modifier, {}, {}) } }
+        rule.onNodeWithText("1 dosya · toplam 12 B").assertExists()
+        shot("76_cop_karti")
+    }
+
+    @Test fun trashCardHidesOnlyConfirmedEmpty() {
+        show { TrashRow(com.armageddon.yonetici.data.TrashStats.Ready(emptyList(), 0, 0), Modifier, {}, {}) }
+        rule.onNodeWithText("Çöp kutusu", ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test fun trashCardUnknownRemainsOpenable() {
+        var opened = false
+        show { TrashRow(com.armageddon.yonetici.data.TrashStats.Unknown, Modifier, { opened = true }, {}) }
+        rule.onNodeWithText("Çöp kutusu içeriği ölçülemedi").assertExists().performClick()
+        rule.runOnIdle { assertTrue(opened) }
     }
 
     // --- Uygulama yedeği ---

@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -51,10 +50,13 @@ import com.armageddon.yonetici.data.FileItem
 import com.armageddon.yonetici.data.Finder
 import com.armageddon.yonetici.data.Trash
 import com.armageddon.yonetici.data.TrashEntry
+import com.armageddon.yonetici.data.TrashStats
+import com.armageddon.yonetici.data.TrashStatsReader
 import com.armageddon.yonetici.data.Usage
 import com.armageddon.yonetici.data.Volume
 import com.armageddon.yonetici.data.VolumeType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -213,25 +215,45 @@ fun TrashScreen(vm: Vm) {
     }
 }
 
-private const val GB = 1_000_000_000L
-/** Çöp kutusu 1 GB'ı geçince hatırlatılır. Kapatılırsa 1 GB daha büyüyene kadar yeniden çıkmaz. */
-fun trashWorth(size: Long, seen: Long) = size >= GB && (seen == 0L || size >= seen + GB)
-
 @Composable
 fun TrashCard(vm: Vm, modifier: Modifier = Modifier) {
-    val version by vm.ops.version.collectAsState(); val s by vm.prefs.state.collectAsState()
-    val l by produceState(emptyList<TrashEntry>(), version, vm.volumes) { value = withContext(Dispatchers.IO) { runCatching { Trash.list(vm.roots) }.getOrDefault(emptyList()) } }
-    val total = l.sumOf { it.size }
-    if (!trashWorth(total, s.trashSeen)) return
-    val text = pluralStringResource(R.plurals.delete_forever_text, l.size, l.size)
-    TrashRow(total, modifier, { vm.open(Screen.TrashBin) }, { vm.dialog = Dialog.Confirm(R.string.trash_clear, text, R.string.trash_clear_go, true) { vm.prefs.update { it.copy(trashSeen = 0) }; vm.purge(l) } }) { vm.prefs.update { it.copy(trashSeen = total) } }
+    val version by vm.ops.version.collectAsState()
+    val op by vm.ops.state.collectAsState()
+    val roots = vm.roots
+    val stats by produceState<TrashStats>(TrashStats.Loading, version, roots, op != null, vm.access, vm.limited) {
+        value = TrashStats.Loading
+        if (op == null) {
+            value = if (!vm.access || vm.limited) TrashStats.Unknown else withContext(Dispatchers.IO) {
+                val context = coroutineContext
+                TrashStatsReader.read(roots) { context.ensureActive() }
+            }
+        }
+    }
+    val current = if (op != null) TrashStats.Loading else stats
+    TrashRow(current, modifier, { vm.open(Screen.TrashBin) }) { entries ->
+        val count = entries.size
+        val text = vm.app.loc.resources.getQuantityString(R.plurals.delete_forever_text, count, count)
+        vm.dialog = Dialog.Confirm(R.string.trash_clear, text, R.string.trash_clear_go, true) { vm.purge(entries) }
+    }
 }
+
 @Composable
-fun TrashRow(total: Long, modifier: Modifier, onOpen: () -> Unit, onClear: () -> Unit, onHide: () -> Unit) = Card(modifier.fillMaxWidth(), onOpen) {
-    val tv = LocalTv.current
-    Row(Modifier.padding(start = 18.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Delete, null, Modifier.size(24.dp), tint = ak.blueText)
-        Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) { Text(stringResource(R.string.trash), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold); Text(stringResource(R.string.trash_big_sub, size(total).replace(' ', '\u00A0')), color = ak.dim, fontSize = 14.sp, lineHeight = 19.sp) }
-        if (!tv) { TextBtn(stringResource(R.string.trash_clear_go), onClear); Ic(Icons.Rounded.Close, stringResource(R.string.later), onHide, ak.dim) }
+fun TrashRow(stats: TrashStats, modifier: Modifier, onOpen: () -> Unit, onClear: (List<TrashEntry>) -> Unit) {
+    if (stats is TrashStats.Ready && stats.entries.isEmpty()) return
+    Card(modifier.fillMaxWidth(), onOpen) {
+        val tv = LocalTv.current
+        Row(Modifier.padding(start = 18.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Delete, null, Modifier.size(24.dp), tint = ak.blueText)
+            Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp)) {
+                Text(stringResource(R.string.trash), fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+                val detail = when (stats) {
+                    TrashStats.Loading -> stringResource(R.string.trash3_loading)
+                    TrashStats.Unknown -> stringResource(R.string.trash3_unknown)
+                    is TrashStats.Ready -> stringResource(R.string.trash3_stats, stats.files.toString(), size(stats.bytes))
+                }
+                Text(detail, color = ak.dim, fontSize = 14.sp, lineHeight = 19.sp)
+            }
+            if (!tv && stats is TrashStats.Ready) TextBtn(stringResource(R.string.trash_clear_go), { onClear(stats.entries) })
+        }
     }
 }

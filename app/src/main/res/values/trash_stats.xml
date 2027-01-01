@@ -1,0 +1,5 @@
+<resources>
+    <string name="trash3_loading">Checking trash…</string>
+    <string name="trash3_unknown">Trash contents could not be measured</string>
+    <string name="trash3_stats">%1$s files · %2$s total</string>
+</resources>
