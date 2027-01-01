@@ -46,9 +46,17 @@ class TrashStatsTest {
         val h = holder(temp.root, "entry")
         File(h.parentFile, "info.json").writeText("""{"path":"/old/file","size":999999}""")
         File(h, "payload").writeBytes(ByteArray(3))
+        assertEquals("payload", Trash.list(listOf(temp.root.path)).single().content.name)
         val s = TrashStatsReader.read(listOf(temp.root.path)) as TrashStats.Ready
         assertEquals(1L, s.files)
         assertEquals(3L, s.bytes)
+        // Malformed bounded metadata cannot hide the actual payload.
+        File(h.parentFile, "info.json").writeText("{bad-json")
+        assertEquals(3L, (TrashStatsReader.read(listOf(temp.root.path)) as TrashStats.Ready).bytes)
+        // But an oversized metadata file must still fail closed.
+        File(h.parentFile, "info.json").writeBytes(ByteArray(64 * 1024 + 1))
+        assertEquals(TrashStats.Unknown, TrashStatsReader.read(listOf(temp.root.path)))
+        File(h.parentFile, "info.json").delete()
         val target = temp.newFolder("other")
         File(target, "private").writeText("outside")
         Files.createSymbolicLink(File(h.parentFile!!.parentFile, "link").toPath(), target.toPath())

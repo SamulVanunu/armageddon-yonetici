@@ -44,9 +44,13 @@ object Trash {
     fun list(roots: List<String>): List<TrashEntry> = roots.flatMap { r ->
         File(r, DIR).listFiles()?.filter { it.isDirectory }?.mapNotNull { d ->
             val c = File(d, "f").listFiles()?.firstOrNull() ?: return@mapNotNull null
-            val j = runCatching { JSONObject(File(d, "info.json").readText()) }.getOrNull()
-            TrashEntry(d, c, j?.optString("path").orEmpty().ifEmpty { File(r, c.name).path },
-                j?.optLong("time") ?: d.lastModified(), j?.optLong("size") ?: c.length())
+            // Guard parsing *and* reading fields as one operation. Malformed/unsupported metadata
+            // must never turn an otherwise readable payload into an unavailable trash listing.
+            runCatching {
+                val j = JSONObject(File(d, "info.json").readText())
+                TrashEntry(d, c, j.optString("path").orEmpty().ifEmpty { File(r, c.name).path },
+                    j.optLong("time"), j.optLong("size"))
+            }.getOrElse { TrashEntry(d, c, File(r, c.name).path, d.lastModified(), c.length()) }
         }.orEmpty()
     }.sortedByDescending { it.deletedAt }
 
