@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -86,13 +91,22 @@ class PlayerControlsTest {
     private fun actions(seek: (Long) -> Unit = {}, toggle: () -> Unit = {}, repeat: (Int) -> Unit = {}, save: (PlayerOptions) -> Unit = {},
                         external: (() -> Unit)? = null) =
         PlayAct(toggle, seek, {}, {}, {}, {}, {}, {}, {}, {}, {}, null, external = external, saveOptions = save, repeat = repeat)
+    private val remoteMode = object : InputModeManager {
+        override val inputMode = InputMode.Keyboard
+        override fun requestInputMode(inputMode: InputMode) = true
+    }
     private fun show(st: PlayState, act: PlayAct, tv: Boolean = false) = rule.setContent {
-        ArmageddonTheme(true) { CompositionLocalProvider(LocalTv provides tv) { Box(Modifier.fillMaxSize()) { VideoControls(st, act, null) } } }
+        val mode = if (tv) remoteMode else LocalInputModeManager.current
+        ArmageddonTheme(true) { CompositionLocalProvider(LocalTv provides tv, LocalInputModeManager provides mode) { Box(Modifier.fillMaxSize()) { VideoControls(st, act, null) } } }
     }
     @Test fun seekAndLockCancelsPendingActionAndKeepsUnlockVisibleOnError() {
         val st = state()
         val seeks = mutableListOf<Long>(); var toggles = 0
         show(st, actions(seek = { seeks += it }, toggle = { toggles++ }))
+        // Verify the ordinary path actually seeks first, then prove a second pending seek is cancelled.
+        rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).performClick()
+        rule.mainClock.advanceTimeBy(500)
+        rule.runOnIdle { assertEquals(listOf(30_000L), seeks); seeks.clear() }
         rule.mainClock.autoAdvance = false
         rule.onNodeWithContentDescription(label(R.string.player_seek_forward, 10)).performClick()
         rule.mainClock.advanceTimeBy(16)
@@ -114,12 +128,15 @@ class PlayerControlsTest {
         rule.onNodeWithContentDescription(label(R.string.lock_screen)).performClick()
         val unlock = rule.onNodeWithContentDescription(label(R.string.unlock_screen))
         unlock.assertExists()
-        // Key events are delivered to the actual focused unlock control.
-        unlock.performKeyInput { pressKey(Key.MediaFastForward); pressKey(Key.MediaPlayPause); pressKey(Key.MediaNext) }
+        // Use the same keyboard input mode as the existing TV UI tests and prove focus is real.
+        rule.mainClock.advanceTimeBy(600)
+        unlock.assertIsFocused()
+        rule.onRoot().performKeyInput { pressKey(Key.MediaFastForward); pressKey(Key.MediaPlayPause); pressKey(Key.MediaNext) }
         rule.mainClock.advanceTimeBy(500)
-        rule.runOnIdle { assertTrue(st.locked); assertEquals(0, toggles); assertTrue(seeks.isEmpty()) }
-        unlock.performKeyInput { pressKey(Key.DirectionCenter) }
-        rule.runOnIdle { assertFalse(st.locked); assertEquals(0, toggles) }
+        rule.runOnIdle { assertTrue("hardware commands must not unlock", st.locked); assertEquals(0, toggles); assertTrue(seeks.isEmpty()) }
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
+        rule.runOnIdle { assertFalse("focused D-pad OK must unlock", st.locked); assertEquals("unlock must not play/pause", 0, toggles) }
     }
     @Test fun moreMenuAllowsChangingSeekAndRepeat() {
         val st = state(); var saved: PlayerOptions? = null; var chosen = -1

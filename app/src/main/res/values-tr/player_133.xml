@@ -27,4 +27,6 @@
     <string name="player_repeat_one">Tek dosyayı tekrarla</string>
     <string name="player_repeat_all">Oynatma sırasını tekrarla</string>
     <string name="player_minutes">%1$d dakika</string>
+    <string name="player_subtitle_label">Seçilen • %1$s</string>
+    <string name="player_caption_auto">Otomatik (gömülü renkler)</string>
 </resources>
